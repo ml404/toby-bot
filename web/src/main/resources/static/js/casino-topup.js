@@ -5,23 +5,26 @@
 // identically when a player has TOBY but not enough credits to cover
 // their stake.
 //
-// Mirrors `EconomyTradeService.sell` math (midpoint slippage + 1 %
-// trade fee → jackpot pool) so the displayed "sell N TOBY" amount on
-// the button matches the actual coins debited server-side.
+// Mirrors `EconomyTradeService.sell` math (the coin-curve.js price curve
+// + 1 % trade fee → jackpot pool) so the displayed "sell N TOBY" amount
+// on the button matches the actual coins debited server-side.
 
 (function (root) {
     'use strict';
+
+    const Curve = (root && root.TobyCoinCurve) || require('./coin-curve');
 
     // Keep these in lockstep with TobyCoinEngine.kt — drift means the
     // button promises a sell size the server then rejects as too small.
     const TRADE_IMPACT = 0.0001;
     const TRADE_FEE = 0.01;
 
-    function proceedsForSell(price, coins) {
+    // Net credits for selling `coins` at `price`. `impact` defaults to
+    // TOBY's; the wilder coins pass their own so they're quoted correctly.
+    function proceedsForSell(price, coins, impact) {
         if (coins <= 0 || price <= 0) return 0;
-        const newPrice = Math.max(1.0, price * (1.0 - TRADE_IMPACT * coins));
-        const midpoint = (price + newPrice) / 2.0;
-        const gross = Math.floor(midpoint * coins);
+        const imp = (typeof impact === 'number' && impact > 0) ? impact : TRADE_IMPACT;
+        const gross = Math.floor(Curve.sellGross(price, coins, imp));
         const fee = Math.floor(gross * TRADE_FEE);
         return gross - fee;
     }
@@ -35,18 +38,6 @@
             n += 1;
         }
         return n;
-    }
-
-    // proceedsForSell with a per-coin trade impact — the wilder coins slip
-    // harder, so the button's capacity estimate matches the server.
-    function proceedsWith(price, coins, impact) {
-        if (coins <= 0 || price <= 0) return 0;
-        const imp = (typeof impact === 'number' && impact > 0) ? impact : TRADE_IMPACT;
-        const newPrice = Math.max(1.0, price * (1.0 - imp * coins));
-        const midpoint = (price + newPrice) / 2.0;
-        const gross = Math.floor(midpoint * coins);
-        const fee = Math.floor(gross * TRADE_FEE);
-        return gross - fee;
     }
 
     // Non-TOBY holdings from the JSON island the convert panel also reads.
@@ -112,7 +103,7 @@
 
         function nonTobyCapacity() {
             return nonTobyHoldings.reduce(function (sum, h) {
-                return sum + proceedsWith(h.price, h.amount, h.impact);
+                return sum + proceedsForSell(h.price, h.amount, h.impact);
             }, 0);
         }
 

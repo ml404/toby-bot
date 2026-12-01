@@ -24,10 +24,10 @@ describe('quoteBuy', () => {
         expect(Quote.quoteBuy({ ...STATE, price: 0 }, 10).cost).toBe(0);
     });
 
-    test('cost = ceil(midpoint * N) + ceil(gross * fee)', () => {
-        // Reference: P=100, N=10, impact=0.0001 → newPrice = 100*1.001=100.1.
-        // midpoint = 100.05. gross = ceil(1000.5) = 1001. fee = ceil(10.01)=11.
-        // cost = 1012.
+    test('cost = ceil(curve area) + ceil(gross * fee)', () => {
+        // Reference: P=100, N=10, impact=0.0001 → area = 100 × (e^0.001 − 1)
+        // / 0.0001 = 1000.50. gross = ceil(1000.50) = 1001. fee = ceil(10.01)
+        // = 11. cost = 1012.
         const r = Quote.quoteBuy(STATE, 10);
         expect(r.gross).toBe(1001);
         expect(r.fee).toBe(11);
@@ -51,10 +51,10 @@ describe('quoteBuy', () => {
 });
 
 describe('quoteSell', () => {
-    test('proceeds = floor(midpoint * N) - floor(gross * fee)', () => {
-        // Reference: P=100, N=10, impact=0.0001 → newPrice = 100*0.999=99.9.
-        // midpoint = 99.95. gross = floor(999.5) = 999. fee = floor(9.99) = 9.
-        // proceeds = 990.
+    test('proceeds = floor(curve area) - floor(gross * fee)', () => {
+        // Reference: P=100, N=10, impact=0.0001 → area = 100 × (1 − e^−0.001)
+        // / 0.0001 = 999.50. gross = floor(999.50) = 999. fee = floor(9.99)
+        // = 9. proceeds = 990.
         const r = Quote.quoteSell(STATE, 10);
         expect(r.gross).toBe(999);
         expect(r.fee).toBe(9);

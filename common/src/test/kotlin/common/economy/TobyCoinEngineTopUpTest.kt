@@ -9,15 +9,15 @@ import org.junit.jupiter.api.Test
  * [web.service.TitlesWebService] and [database.service.casino.CasinoTopUpHelper].
  * Pinned to the same sale arithmetic [database.service.economy.EconomyTradeService]
  * applies — drift between the two would mean the chosen N would land
- * a few credits short of the shortfall after the fee + slippage land,
+ * a few credits short of the shortfall after the fee + price impact land,
  * which is exactly what these helpers are written to prevent.
  */
 class TobyCoinEngineTopUpTest {
 
     @Test
     fun `proceedsForSell matches the trade engine math`() {
-        // Reference values: P=2.5, N=205. midpoint = (2.5 + 2.5*0.9795)/2
-        // = 2.474375. gross = floor(2.474375 * 205) = 507. fee = floor(5.07) = 5.
+        // Reference values: P=2.5, N=205, k=0.0001. gross = floor(2.5 ×
+        // (1 − e^(−0.0205)) / 0.0001) = floor(507.28) = 507. fee = floor(5.07) = 5.
         assertEquals(502L, TobyCoinEngine.proceedsForSell(2.5, 205))
     }
 
@@ -34,12 +34,12 @@ class TobyCoinEngineTopUpTest {
 
     @Test
     fun `coinsNeededForShortfall covers cleanly when ceil already works`() {
-        // Tiny shortfall, large price — no slippage / fee bump needed.
+        // Tiny shortfall, large price — no price-impact / fee bump needed.
         assertEquals(1L, TobyCoinEngine.coinsNeededForShortfall(50L, 100.0))
     }
 
     @Test
-    fun `coinsNeededForShortfall bumps for fee + slippage`() {
+    fun `coinsNeededForShortfall bumps for fee + price impact`() {
         // Reference: shortfall=500, P=2.5. ceil=200 nets 491; bumps to 205.
         assertEquals(205L, TobyCoinEngine.coinsNeededForShortfall(500L, 2.5))
     }

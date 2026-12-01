@@ -48,7 +48,7 @@ class TitlesWebServicePurchaseTest {
         marketService = mockk(relaxed = true)
         tradeService = mockk(relaxed = true)
         // Default the per-guild sell fee to the engine's 1% fallback so
-        // the slippage/fee maths in these tests match the historical
+        // the price-impact/fee maths in these tests match the historical
         // hardcoded behaviour. Individual tests can override.
         every { tradeService.sellFeeRate(guildId) } returns TobyCoinEngine.TRADE_FEE
         every { jda.getGuildById(guildId) } returns guild
@@ -68,12 +68,12 @@ class TitlesWebServicePurchaseTest {
     private fun market(price: Double) = TobyCoinMarketDto(guildId = guildId, price = price, lastTickAt = Instant.now())
 
     @Test
-    fun `pure-TOBY path sells enough coins to cover the shortfall under midpoint pricing`() {
+    fun `pure-TOBY path sells enough coins to cover the shortfall after price impact`() {
         val title = TitleDto(id = 9L, label = "Gold", cost = 500L)
         val actor = UserDto(discordId = discordId, guildId = guildId).apply {
             socialCredit = 0L
             // ceil(500/2.5) = 200, but the proceeds-after-fee math
-            // (midpoint slippage + 1 % jackpot fee) needs N=205 to
+            // (price impact + 1 % jackpot fee) needs N=205 to
             // clear the cost. The compensator bumps until net proceeds
             // ≥ shortfall.
             tobyCoins = 1_000L
@@ -83,7 +83,7 @@ class TitlesWebServicePurchaseTest {
         every { userService.getUserByIdForUpdate(discordId, guildId) } returns actor
         // Multi-coin top-up now liquidates via sellToCover; here it sells TOBY.
         every { tradeService.sellToCover(discordId, guildId, 500L, any()) } answers {
-            actor.socialCredit = 502L  // proceeds after slippage + 1% fee
+            actor.socialCredit = 502L  // proceeds after price impact + 1% fee
             actor.tobyCoins -= 205L
             EconomyTradeService.SellToCoverResult(
                 creditsRaised = 502L, covered = true, tobyCoinsSold = 205L, tobyNewPrice = 2.44875, capacity = 2_000L,
@@ -103,7 +103,7 @@ class TitlesWebServicePurchaseTest {
     }
 
     @Test
-    fun `top-up path sells enough to cover the shortfall under midpoint pricing`() {
+    fun `top-up path sells enough to cover the shortfall after price impact`() {
         val title = TitleDto(id = 9L, label = "Gold", cost = 500L)
         val actor = UserDto(discordId = discordId, guildId = guildId).apply {
             socialCredit = 200L
@@ -125,7 +125,7 @@ class TitlesWebServicePurchaseTest {
 
         val ok = assertInstanceOf(BuyWithTobyOutcome.Ok::class.java, outcome)
         assertEquals(31L, ok.soldTobyCoins)
-        assertEquals(6L, ok.newCredits, "200 + 306 − 500 = 6 (fee + slippage land in the leftover credits)")
+        assertEquals(6L, ok.newCredits, "200 + 306 − 500 = 6 (fee + price impact land in the leftover credits)")
         assertEquals(69L, ok.newCoins, "100 TOBY − 31 sold")
         verify(exactly = 1) {
             tradeService.sellToCover(discordId, guildId, 300L, any())

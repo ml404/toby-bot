@@ -150,8 +150,11 @@ class TobyCoinCommand @Autowired constructor(
             .addField("24h change", changeText, true)
             .addField("Last tick", "<t:${market.lastTickAt.epochSecond}:R>", true)
             .addField(
-                "Fee",
-                "1% on every buy & sell — feeds the server jackpot.",
+                "Fees & price impact",
+                "${pctLabel(tradeService.buyFeeRate(market.guildId))} on buys, " +
+                    "${pctLabel(tradeService.sellFeeRate(market.guildId))} on sells — feeds the server jackpot. " +
+                    "Buying pushes the price up and selling pushes it down, so bigger orders get a worse average price. " +
+                    "Buying and selling the same amount straight back costs you only the fees.",
                 false
             )
             .setColor(priceColor(change))
@@ -264,6 +267,10 @@ class TobyCoinCommand @Autowired constructor(
             .queue(invokeDeleteOnMessageResponse(deleteDelay))
     }
 
+    /** "1%" for 0.01, "0.5%" for 0.005 — matches the web page's label. */
+    private fun pctLabel(rate: Double): String =
+        String.format(java.util.Locale.ROOT, "%.2f", rate * 100.0).trimEnd('0').trimEnd('.') + "%"
+
     private fun describe(
         outcome: TradeOutcome,
         verb: String,
@@ -277,7 +284,7 @@ class TobyCoinCommand @Autowired constructor(
                 val gross = if (isBuy) outcome.transactedCredits - outcome.fee
                             else outcome.transactedCredits + outcome.fee
                 val sign = if (isBuy) "+" else "−"
-                " ($gross gross $sign ${outcome.fee} fee, 1%)"
+                " ($gross gross $sign ${outcome.fee} fee, ${pctLabel(outcome.feeRate)})"
             } else ""
             // Format the price up front so the message stays plain
             // interpolation. Running String.format on the composed
@@ -288,7 +295,7 @@ class TobyCoinCommand @Autowired constructor(
                 "New price: $newPrice. You now hold ${outcome.newCoins} ${coin.symbol} and ${outcome.newCredits} credits."
         }
         is TradeOutcome.InsufficientCredits ->
-            "You need ${outcome.needed} credits for this trade (price + 1% fee) but only have ${outcome.have}."
+            "You need ${outcome.needed} credits for this trade (price + fee) but only have ${outcome.have}."
         is TradeOutcome.InsufficientCoins ->
             "You need ${outcome.needed} ${coin.symbol} for this trade but only have ${outcome.have}."
         TradeOutcome.InvalidAmount -> "Amount must be a positive number. You asked for $amount."

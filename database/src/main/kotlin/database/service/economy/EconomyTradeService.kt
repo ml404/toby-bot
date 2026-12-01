@@ -29,19 +29,19 @@ import database.service.user.UserService
  * descriptive result so the caller can render messaging in whatever
  * form suits (Discord embed, web JSON, etc.).
  *
- * Pricing: trades execute at the **midpoint** of the pre-pressure and
- * post-pressure prices, i.e. the average price the trader's order
- * walks across as it consumes liquidity. Without this — when buys paid
- * the pre-pressure price and sells received the post-pressure price —
- * a buy-then-immediate-sell of N coins printed `TRADE_IMPACT × N² × P`
- * credits per round-trip (with N=1000 / P=100 / k=0.0001 that's 10k
- * credits a cycle, the live exploit this service was patched to
- * close). Midpoint slips the trader by half the impact on each leg,
- * which is what real markets approximate via "average fill price"
- * anyway, and it makes round-trips a strict net loss.
+ * Pricing: an order is charged the exact area under the coin's price
+ * curve (see [TobyCoinEngine.buyGross] / [TobyCoinEngine.sellGross]),
+ * so the trader pays more for each extra coin they buy and gets less
+ * for each extra coin they sell. Because the curve is exponential, a
+ * buy then sell of the same size returns the price to where it started
+ * and refunds exactly what was paid, so round trips are break-even
+ * before fees, and splitting an order into chunks changes nothing.
+ * The price recorded on the trade ledger is the average fill price
+ * (gross ÷ coins).
  *
- * Fees: a flat [TobyCoinEngine.TRADE_FEE] is skimmed off each leg and
- * routed into the per-guild jackpot pool ([JackpotService]). The
+ * Fees: a per-guild fee (default [TobyCoinEngine.TRADE_FEE]) is skimmed
+ * off each leg and routed into the per-guild jackpot pool
+ * ([JackpotService]). It is the only cost of flipping coins. The
  * pool is paid out to casino minigame winners that hit the jackpot
  * roll, so trade activity directly seeds gambling rewards.
  */
@@ -65,6 +65,8 @@ class EconomyTradeService(
             // Fee skimmed off this trade and routed to the jackpot pool.
             // Defaulted so existing test fixtures keep compiling.
             val fee: Long = 0L,
+            // Fee rate that produced [fee], so callers can quote it.
+            val feeRate: Double = 0.0,
         ) : TradeOutcome
 
         data class InsufficientCredits(val needed: Long, val have: Long) : TradeOutcome
@@ -107,13 +109,21 @@ class EconomyTradeService(
 
         val prePrice = market.price
         val newPrice = TobyCoinEngine.applyBuyPressure(prePrice, amount, coin)
-        val executionPrice = (prePrice + newPrice) / 2.0
-        // Buyer pays the midpoint price plus the fee on top — the fee
-        // lives in the jackpot pool, not on the user's coin allotment.
-        val gross = ceil(executionPrice * amount).toLong()
-        val fee = ceil(gross * buyFeeRate(guildId)).toLong()
-        val cost = gross + fee
+        val exactGross = TobyCoinEngine.buyGross(prePrice, amount, coin)
+        val executionPrice = exactGross / amount
+        val feeRate = buyFeeRate(guildId)
         val credits = user.socialCredit ?: 0L
+        // The curve grows exponentially, so a huge order can cost more
+        // than a Long holds. Reject it before the Long maths below can
+        // saturate and overflow into a negative cost.
+        if (exactGross > credits) {
+            return TradeOutcome.InsufficientCredits(ceil(exactGross * (1.0 + feeRate)).toLong(), credits)
+        }
+        // Buyer pays the curve cost plus the fee on top — the fee
+        // lives in the jackpot pool, not on the user's coin allotment.
+        val gross = ceil(exactGross).toLong()
+        val fee = ceil(gross * feeRate).toLong()
+        val cost = gross + fee
         if (credits < cost) return TradeOutcome.InsufficientCredits(cost, credits)
 
         user.socialCredit = credits - cost
@@ -131,6 +141,7 @@ class EconomyTradeService(
             newCredits = user.socialCredit ?: 0L,
             newPrice = newPrice,
             fee = fee,
+            feeRate = feeRate,
         )
     }
 
@@ -153,11 +164,13 @@ class EconomyTradeService(
 
         val prePrice = market.price
         val newPrice = TobyCoinEngine.applySellPressure(prePrice, amount, coin)
-        val executionPrice = (prePrice + newPrice) / 2.0
-        // Seller's fee is taken off the midpoint proceeds before they
+        val exactGross = TobyCoinEngine.sellGross(prePrice, amount, coin)
+        val executionPrice = exactGross / amount
+        // Seller's fee is taken off the curve proceeds before they
         // hit the wallet — the fee feeds the jackpot pool.
-        val gross = floor(executionPrice * amount).toLong()
-        val fee = floor(gross * sellFeeRate(guildId)).toLong()
+        val gross = floor(exactGross).toLong()
+        val feeRate = sellFeeRate(guildId)
+        val fee = floor(gross * feeRate).toLong()
         val proceeds = gross - fee
         val newCoins = balance.add(-amount)
         user.socialCredit = (user.socialCredit ?: 0L) + proceeds
@@ -174,6 +187,7 @@ class EconomyTradeService(
             newCredits = user.socialCredit ?: 0L,
             newPrice = newPrice,
             fee = fee,
+            feeRate = feeRate,
         )
     }
 
@@ -248,7 +262,7 @@ class EconomyTradeService(
 
     /**
      * Credits the player could raise right now by liquidating every coin
-     * they hold (TOBY + the holdings table), under midpoint slippage and
+     * they hold (TOBY + the holdings table), under price impact and
      * the given fee. Read-only — used to gate "buy with coins" buttons and
      * to pre-check [sellToCover].
      */

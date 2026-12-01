@@ -19,15 +19,14 @@ describe('proceedsForSell', () => {
     });
 
     test('matches the Kotlin engine reference (P=2.5, N=205)', () => {
-        // midpoint = (2.5 + 2.5*0.9795)/2 = 2.474375.
-        // gross = floor(2.474375 * 205) = 507. fee = floor(5.07) = 5.
-        // net = 502.
+        // gross = floor(2.5 × (1 − e^(−0.0205)) / 0.0001) = floor(507.28)
+        // = 507. fee = floor(5.07) = 5. net = 502.
         expect(TobyTopUp.proceedsForSell(2.5, 205)).toBe(502);
     });
 
     test('matches the Kotlin engine reference (P=10, N=31)', () => {
-        // midpoint = (10 + 10*0.9969)/2 = 9.9845.
-        // gross = floor(309.5195) = 309. fee = floor(3.09) = 3. net = 306.
+        // gross = floor(10 × (1 − e^(−0.0031)) / 0.0001) = floor(309.52)
+        // = 309. fee = floor(3.09) = 3. net = 306.
         expect(TobyTopUp.proceedsForSell(10, 31)).toBe(306);
     });
 });
