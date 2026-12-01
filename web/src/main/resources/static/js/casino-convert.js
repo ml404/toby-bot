@@ -10,6 +10,8 @@
 (function (root) {
     'use strict';
 
+    const TopUp = (root && root.TobyTopUp) || require('./casino-topup');
+
     // Safe parse of the JSON island — a missing/empty/garbled blob yields
     // an empty portfolio rather than throwing on page load.
     function parseHoldings(text) {
@@ -24,15 +26,14 @@
         }
     }
 
-    // Rough credits-at-market estimate for display only — the server's sell
-    // is authoritative (slippage + fee), so the panel labels it "≈".
-    function estimateValue(price, amount) {
-        const p = Number(price) || 0;
-        const n = Number(amount) || 0;
-        return Math.floor(p * n);
+    // Credits the player would get for selling `amount` now, after price
+    // impact and the sell fee. Labelled "≈" because the price can tick
+    // before they click; the server's sell is authoritative.
+    function estimateValue(price, amount, impact, feeRate) {
+        return TopUp.proceedsForSell(Number(price) || 0, Number(amount) || 0, impact, feeRate);
     }
 
-    function buildRow(doc, holding) {
+    function buildRow(doc, holding, feeRate) {
         const li = doc.createElement('li');
         li.className = 'casino-convert-row';
         li.dataset.coin = holding.symbol;
@@ -44,7 +45,8 @@
         sym.textContent = holding.symbol;
         const meta = doc.createElement('span');
         meta.className = 'casino-convert-meta muted';
-        meta.textContent = holding.amount + ' · ≈ ' + estimateValue(holding.price, holding.amount) + ' cr';
+        meta.textContent = holding.amount + ' · ≈ ' +
+            estimateValue(holding.price, holding.amount, holding.impact, feeRate) + ' cr after fees';
         label.appendChild(sym);
         label.appendChild(meta);
 
@@ -70,7 +72,7 @@
 
     // Builds (but does not attach) the whole panel for [holdings]. Returns
     // null when the player holds nothing, so callers can skip rendering.
-    function renderPanel(doc, holdings) {
+    function renderPanel(doc, holdings, feeRate) {
         if (!holdings || holdings.length === 0) return null;
         const section = doc.createElement('section');
         section.className = 'casino-convert-card';
@@ -88,7 +90,7 @@
 
         const list = doc.createElement('ul');
         list.className = 'casino-convert-list';
-        holdings.forEach(function (h) { list.appendChild(buildRow(doc, h)); });
+        holdings.forEach(function (h) { list.appendChild(buildRow(doc, h, feeRate)); });
         section.appendChild(list);
         return section;
     }
@@ -118,7 +120,8 @@
 
     const island = document.getElementById('casino-coin-holdings');
     const holdings = Convert.parseHoldings(island && island.textContent);
-    const panel = Convert.renderPanel(document, holdings);
+    const feeRate = window.TobyTopUp ? window.TobyTopUp.readSellFeeRate() : undefined;
+    const panel = Convert.renderPanel(document, holdings, feeRate);
     if (!panel) return;
 
     // One-time style injection so the panel looks right regardless of which

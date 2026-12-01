@@ -50,6 +50,13 @@
         return lo;
     }
 
+    // " · avg 100.05/coin, price → 100.10" for a quote. Blank for an empty
+    // quote, so the preview reads cleanly before an amount is entered.
+    function impactNote(q) {
+        if (!q || !(q.executionPrice > 0) || !(q.gross > 0)) return '';
+        return ' · avg ' + q.executionPrice.toFixed(2) + '/coin, price → ' + q.newPrice.toFixed(2);
+    }
+
     // Trim trailing zeros from a fixed-2 percent so "1.00%" reads as "1%"
     // but "0.50%" stays "0.5%". Matches the moderation page's input step.
     function pctLabel(rate) {
@@ -60,6 +67,7 @@
         quoteBuy: quoteBuy,
         quoteSell: quoteSell,
         maxAffordableBuy: maxAffordableBuy,
+        impactNote: impactNote,
         pctLabel: pctLabel,
     };
 

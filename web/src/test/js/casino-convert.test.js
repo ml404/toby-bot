@@ -24,9 +24,17 @@ describe('TobyCoinConvert.parseHoldings', () => {
 });
 
 describe('TobyCoinConvert.estimateValue', () => {
-    test('floors price times amount', () => {
-        expect(Convert.estimateValue(50.4, 12)).toBe(604);
-        expect(Convert.estimateValue(100, 5)).toBe(500);
+    test('nets out price impact and the sell fee', () => {
+        // 50.4 × (1 − e^−0.0012) / 0.0001 = 604.44 → 604 gross, 6 fee → 598.
+        expect(Convert.estimateValue(50.4, 12)).toBe(598);
+        // 100 × (1 − e^−0.0005) / 0.0001 = 499.88 → 499 gross, 4 fee → 495.
+        expect(Convert.estimateValue(100, 5)).toBe(495);
+    });
+
+    test('uses the coin\'s own impact and the guild\'s fee when given', () => {
+        expect(Convert.estimateValue(100, 5, 0.0001, 0)).toBe(499);
+        expect(Convert.estimateValue(100, 1000, 0.0004, 0.05))
+            .toBeLessThan(Convert.estimateValue(100, 1000, 0.0001, 0.01));
     });
 
     test('is zero when price or amount is missing', () => {

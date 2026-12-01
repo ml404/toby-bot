@@ -95,6 +95,24 @@ describe('maxAffordableBuy', () => {
     });
 });
 
+describe('impactNote', () => {
+    test('shows the average price per coin and where the price ends up', () => {
+        // P=100, N=10: area 1000.50 → avg 100.05, price → 100 × e^0.001 = 100.10.
+        expect(Quote.impactNote(Quote.quoteBuy(STATE, 10))).toBe(' · avg 100.05/coin, price → 100.10');
+        expect(Quote.impactNote(Quote.quoteSell(STATE, 10))).toBe(' · avg 99.95/coin, price → 99.90');
+    });
+
+    test('average climbs with order size', () => {
+        const small = Quote.quoteBuy(STATE, 10).executionPrice;
+        const large = Quote.quoteBuy(STATE, 5000).executionPrice;
+        expect(large).toBeGreaterThan(small);
+    });
+
+    test('is blank for an empty quote', () => {
+        expect(Quote.impactNote(Quote.quoteBuy(STATE, 0))).toBe('');
+    });
+});
+
 describe('pctLabel', () => {
     test('strips trailing zeros from a whole-percent rate', () => {
         expect(Quote.pctLabel(0.01)).toBe('1%');

@@ -67,6 +67,10 @@ class EconomyTradeService(
             val fee: Long = 0L,
             // Fee rate that produced [fee], so callers can quote it.
             val feeRate: Double = 0.0,
+            // Average price per coin before the fee (curve area ÷ coins).
+            // Bigger orders move the price more, so this is what each coin
+            // actually cost — the same figure the trade ledger records.
+            val averagePrice: Double = 0.0,
         ) : TradeOutcome
 
         data class InsufficientCredits(val needed: Long, val have: Long) : TradeOutcome
@@ -142,6 +146,7 @@ class EconomyTradeService(
             newPrice = newPrice,
             fee = fee,
             feeRate = feeRate,
+            averagePrice = executionPrice,
         )
     }
 
@@ -188,6 +193,7 @@ class EconomyTradeService(
             newPrice = newPrice,
             fee = fee,
             feeRate = feeRate,
+            averagePrice = executionPrice,
         )
     }
 

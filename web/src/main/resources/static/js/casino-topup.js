@@ -6,35 +6,37 @@
 // their stake.
 //
 // Mirrors `EconomyTradeService.sell` math (the coin-curve.js price curve
-// + 1 % trade fee → jackpot pool) so the displayed "sell N TOBY" amount
-// on the button matches the actual coins debited server-side.
+// + the guild's sell fee → jackpot pool) so the displayed "sell N TOBY"
+// amount on the button matches the actual coins debited server-side.
 
 (function (root) {
     'use strict';
 
     const Curve = (root && root.TobyCoinCurve) || require('./coin-curve');
 
-    // Keep these in lockstep with TobyCoinEngine.kt — drift means the
-    // button promises a sell size the server then rejects as too small.
+    // Fallbacks matching TobyCoinEngine.kt (TOBY's trade impact and the
+    // default fee) for when the page doesn't supply its own values.
     const TRADE_IMPACT = 0.0001;
     const TRADE_FEE = 0.01;
 
     // Net credits for selling `coins` at `price`. `impact` defaults to
-    // TOBY's; the wilder coins pass their own so they're quoted correctly.
-    function proceedsForSell(price, coins, impact) {
+    // TOBY's and `feeRate` to the default fee; callers pass the coin's
+    // own impact and the guild's sell fee so the quote matches the server.
+    function proceedsForSell(price, coins, impact, feeRate) {
         if (coins <= 0 || price <= 0) return 0;
         const imp = (typeof impact === 'number' && impact > 0) ? impact : TRADE_IMPACT;
+        const rate = (typeof feeRate === 'number' && feeRate >= 0) ? feeRate : TRADE_FEE;
         const gross = Math.floor(Curve.sellGross(price, coins, imp));
-        const fee = Math.floor(gross * TRADE_FEE);
+        const fee = Math.floor(gross * rate);
         return gross - fee;
     }
 
-    function coinsNeededForShortfall(shortfall, price, maxCoins) {
+    function coinsNeededForShortfall(shortfall, price, maxCoins, feeRate) {
         if (shortfall <= 0 || price <= 0) return 0;
         let n = Math.max(1, Math.ceil(shortfall / price));
         for (let i = 0; i < 16; i++) {
             if (n > maxCoins) return maxCoins + 1;
-            if (proceedsForSell(price, n) >= shortfall) return n;
+            if (proceedsForSell(price, n, TRADE_IMPACT, feeRate) >= shortfall) return n;
             n += 1;
         }
         return n;
@@ -54,6 +56,15 @@
                 return h && h.symbol !== 'TOBY' && typeof h.amount === 'number' && h.amount > 0;
             });
         } catch (e) { return []; }
+    }
+
+    // The guild's sell fee, set on the holdings island by the page. Falls
+    // back to the default fee off a game page / under tests.
+    function readSellFeeRate() {
+        if (typeof document === 'undefined') return TRADE_FEE;
+        const el = document.getElementById('casino-coin-holdings');
+        const rate = el ? parseFloat(el.dataset.sellFeeRate) : NaN;
+        return (isFinite(rate) && rate >= 0) ? rate : TRADE_FEE;
     }
 
     /**
@@ -91,6 +102,7 @@
         // button label so we can flip between "sell N TOBY" and a generic
         // "sell coins" label without per-game template changes.
         const nonTobyHoldings = readNonTobyHoldings();
+        const sellFeeRate = readSellFeeRate();
         const originalBtnHtml = tobyBtn.innerHTML;
         const verb = ((tobyBtn.textContent || '').split('(')[0].trim()) || 'Bet';
         let genericMode = false;
@@ -103,7 +115,7 @@
 
         function nonTobyCapacity() {
             return nonTobyHoldings.reduce(function (sum, h) {
-                return sum + proceedsForSell(h.price, h.amount, h.impact);
+                return sum + proceedsForSell(h.price, h.amount, h.impact, sellFeeRate);
             }, 0);
         }
 
@@ -133,14 +145,14 @@
                 return;
             }
             const shortfall = stake - balance;
-            const tobyCoinsNeeded = coinsNeededForShortfall(shortfall, marketPrice, tobyCoins);
+            const tobyCoinsNeeded = coinsNeededForShortfall(shortfall, marketPrice, tobyCoins, sellFeeRate);
             if (marketPrice > 0 && tobyCoinsNeeded <= tobyCoins) {
                 showTobyLabel(tobyCoinsNeeded);
                 return;
             }
             // TOBY alone can't cover. If the player also holds other coins
             // and selling everything would clear the shortfall, offer it.
-            const capacity = proceedsForSell(marketPrice, tobyCoins) + nonTobyCapacity();
+            const capacity = proceedsForSell(marketPrice, tobyCoins, TRADE_IMPACT, sellFeeRate) + nonTobyCapacity();
             if (nonTobyHoldings.length > 0 && capacity >= shortfall) {
                 showGenericLabel();
                 return;
@@ -194,6 +206,7 @@
         init: init,
         proceedsForSell: proceedsForSell,
         coinsNeededForShortfall: coinsNeededForShortfall,
+        readSellFeeRate: readSellFeeRate,
         soldPrefixHtml: soldPrefixHtml,
     };
 

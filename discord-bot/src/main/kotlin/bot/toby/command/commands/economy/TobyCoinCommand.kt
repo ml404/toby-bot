@@ -291,7 +291,10 @@ class TobyCoinCommand @Autowired constructor(
             // sentence used to choke on the literal `%)` inside `breakdown`
             // (UnknownFormatConversionException: Conversion = ')').
             val newPrice = "%.2f".format(outcome.newPrice)
-            "$verb **${outcome.amount} ${coin.symbol}** for ${outcome.transactedCredits} credits$breakdown. " +
+            val average = if (outcome.averagePrice > 0.0) {
+                ", an average of ${"%.2f".format(outcome.averagePrice)} per coin"
+            } else ""
+            "$verb **${outcome.amount} ${coin.symbol}** for ${outcome.transactedCredits} credits$breakdown$average. " +
                 "New price: $newPrice. You now hold ${outcome.newCoins} ${coin.symbol} and ${outcome.newCredits} credits."
         }
         is TradeOutcome.InsufficientCredits ->
