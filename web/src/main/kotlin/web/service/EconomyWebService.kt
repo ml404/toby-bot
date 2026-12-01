@@ -106,7 +106,7 @@ class EconomyWebService(
             // directly. Templates multiply by 100 for the percent label.
             buyFeeRate = tradeService.buyFeeRate(guildId),
             sellFeeRate = tradeService.sellFeeRate(guildId),
-            // Per-coin trade impact so the client-side slippage preview
+            // Per-coin trade impact so the client-side price-impact preview
             // matches what the server applies for the wilder coins.
             tradeImpact = coin.tradeImpact
         )
@@ -302,7 +302,7 @@ data class EconomyView(
     val buyFeeRate: Double = 0.01,
     /** Raw sell fee rate. */
     val sellFeeRate: Double = 0.01,
-    /** Per-coin trade impact so the page can compute slippage client-side. */
+    /** Per-coin trade impact so the page can compute price impact client-side. */
     val tradeImpact: Double = 0.0001,
     /** The coin this view is for — its ticker, e.g. "TOBY" / "MOON". */
     val coin: String = "TOBY",

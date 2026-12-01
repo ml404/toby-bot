@@ -694,7 +694,7 @@ class PokerServiceTest {
         assertTrue(outcome is PokerService.CreateOutcome.Ok)
         outcome as PokerService.CreateOutcome.Ok
         // soldTobyCoins is the engine's computation of "coins needed for
-        // shortfall under midpoint slippage + jackpot fee" — its exact
+        // shortfall after price impact + jackpot fee" — its exact
         // value lives in TobyCoinEngineTopUpTest, here we just check it
         // surfaced.
         assert(outcome.soldTobyCoins > 0L) { "soldTobyCoins propagates to outcome: ${outcome.soldTobyCoins}" }

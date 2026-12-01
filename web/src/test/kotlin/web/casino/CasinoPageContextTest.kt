@@ -3,6 +3,7 @@ package web.casino
 import common.economy.Coin
 import database.dto.economy.TobyCoinMarketDto
 import database.dto.user.UserDto
+import database.service.economy.EconomyTradeService
 import database.service.economy.JackpotGame
 import database.service.economy.JackpotService
 import database.service.economy.TobyCoinMarketService
@@ -33,6 +34,7 @@ class CasinoPageContextTest {
     private lateinit var jackpotService: JackpotService
     private lateinit var marketService: TobyCoinMarketService
     private lateinit var holdingService: UserCoinHoldingService
+    private lateinit var tradeService: EconomyTradeService
     private lateinit var jda: JDA
     private lateinit var guild: Guild
     private lateinit var user: OAuth2User
@@ -47,6 +49,7 @@ class CasinoPageContextTest {
         jackpotService = mockk(relaxed = true)
         marketService = mockk(relaxed = true)
         holdingService = mockk(relaxed = true)
+        tradeService = mockk(relaxed = true)
         jda = mockk(relaxed = true)
         guild = mockk(relaxed = true)
         user = mockk(relaxed = true)
@@ -60,7 +63,7 @@ class CasinoPageContextTest {
         every { jackpotService.getPool(guildId) } returns 0L
         every { jackpotService.winProbabilityDisplay(guildId) } returns "1"
         every { jackpotService.stakeAnchor(guildId) } returns 500L
-        ctx = CasinoPageContext(userService, jackpotService, marketService, jda, holdingService)
+        ctx = CasinoPageContext(userService, jackpotService, marketService, jda, holdingService, tradeService)
     }
 
     private fun market(coin: Coin, price: Double) =
@@ -84,6 +87,16 @@ class CasinoPageContextTest {
         assertTrue(json.contains("\"amount\":12"), json)
         // Coins the player doesn't hold are omitted entirely.
         assertTrue(!json.contains("RUFF") && !json.contains("TOBL"), json)
+    }
+
+    @Test
+    fun `populate exposes the guild's sell fee rate for the top-up button`() {
+        every { tradeService.sellFeeRate(guildId) } returns 0.05
+        val model = ConcurrentModel()
+
+        ctx.populate(model, guildId, discordId, user, game = null)
+
+        assertEquals(0.05, model.getAttribute("sellFeeRate"))
     }
 
     @Test

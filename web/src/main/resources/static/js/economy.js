@@ -131,7 +131,7 @@
                 '<span class="economy-trade-when">' + formatRelative(t.t) + '</span>' +
                 '<span class="economy-trade-who">' + escapeHtml(t.name) + '</span>' +
                 ' <span class="' + verbClass + '">' + verb + '</span> ' +
-                '<strong>' + t.amount + '</strong> @ ' +
+                '<strong>' + t.amount + '</strong> @ avg ' +
                 t.price.toFixed(2) +
                 (suffix ? '<span class="economy-trade-reason">' + escapeHtml(suffix) + '</span>' : '');
             recentTradesList.appendChild(li);
@@ -184,7 +184,7 @@
                                 const trade = item.raw && item.raw.trade;
                                 if (trade) {
                                     const verb = trade.side === 'BUY' ? 'bought' : 'sold';
-                                    return trade.name + ' ' + verb + ' ' + trade.amount + ' @ ' +
+                                    return trade.name + ' ' + verb + ' ' + trade.amount + ' @ avg ' +
                                         trade.price.toFixed(2) + reasonSuffix(trade.reason);
                                 }
                                 return item.parsed.y.toFixed(2) + ' credits';
@@ -302,8 +302,11 @@
         const sell = Quote.quoteSell(state, n);
         const buyFeeNote = buy.fee > 0 ? ' (incl. ' + buy.fee + ' fee, ' + Quote.pctLabel(state.buyFeeRate) + ')' : '';
         const sellFeeNote = sell.fee > 0 ? ' (after ' + sell.fee + ' fee, ' + Quote.pctLabel(state.sellFeeRate) + ')' : '';
-        previewBuyEl.textContent = buy.cost + ' credits' + buyFeeNote;
-        previewSellEl.textContent = sell.proceeds + ' credits' + sellFeeNote;
+        // Each coin in the order moves the price, so show what the coins
+        // cost on average and where the price ends up — the same average
+        // the trade ledger records once the order goes through.
+        previewBuyEl.textContent = buy.cost + ' credits' + buyFeeNote + Quote.impactNote(buy);
+        previewSellEl.textContent = sell.proceeds + ' credits' + sellFeeNote + Quote.impactNote(sell);
         // Soft warning when the preview wouldn't go through. The server
         // still authoritatively rejects on submit; the badge is purely UX
         // so the user knows before clicking.
@@ -315,13 +318,15 @@
         const verb = kind === 'buy' ? 'Bought' : 'Sold';
         const head = verb + ' ' + amount + ' ' + coin;
         if (r.transactedCredits == null) return head + '.';
+        const avg = (typeof r.averagePrice === 'number' && r.averagePrice > 0)
+            ? ', avg ' + r.averagePrice.toFixed(2) + '/coin' : '';
         const base = head + ' for ' + r.transactedCredits + ' credits';
-        if (!r.fee) return base + '.';
+        if (!r.fee) return base + avg + '.';
         const rate = kind === 'buy' ? state.buyFeeRate : state.sellFeeRate;
         const note = kind === 'buy'
             ? ' (incl. ' + r.fee + ' fee, ' + Quote.pctLabel(rate) + ')'
             : ' (after ' + r.fee + ' fee, ' + Quote.pctLabel(rate) + ')';
-        return base + note + '.';
+        return base + note + avg + '.';
     }
 
     function applyTradeResult(r) {

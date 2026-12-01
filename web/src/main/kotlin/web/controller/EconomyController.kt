@@ -326,6 +326,7 @@ class EconomyController(
                         newPrice = outcome.newPrice,
                         transactedCredits = outcome.transactedCredits,
                         fee = outcome.fee,
+                        averagePrice = outcome.averagePrice,
                     )
                 )
             }
@@ -355,6 +356,8 @@ data class TradeResponse(
     val newPrice: Double? = null,
     val transactedCredits: Long? = null,
     val fee: Long? = null,
+    // Average price per coin for this order, before the fee.
+    val averagePrice: Double? = null,
 )
 
 data class HistoryResponse(

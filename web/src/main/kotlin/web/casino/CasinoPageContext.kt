@@ -2,6 +2,7 @@ package web.casino
 
 import common.economy.Coin
 import database.dto.user.UserDto
+import database.service.economy.EconomyTradeService
 import database.service.economy.JackpotGame
 import database.service.economy.JackpotService
 import database.service.economy.TobyCoinMarketService
@@ -20,7 +21,7 @@ import web.util.displayName
 /**
  * Resolves the model attributes every casino-game page needs:
  * `guildId`, `guildName`, `balance`, `tobyCoins`, `marketPrice`,
- * `jackpotPool`, `jackpotWinPct`, `jackpotStakeAnchor`, `username`.
+ * `sellFeeRate`, `jackpotPool`, `jackpotWinPct`, `jackpotStakeAnchor`, `username`.
  * Returns the resolved [Guild] (or `null` when the bot has been
  * kicked from the guild between the auth check and now) so the caller
  * can short-circuit with a flash error.
@@ -38,6 +39,7 @@ class CasinoPageContext(
     private val marketService: TobyCoinMarketService,
     private val jda: JDA,
     private val holdingService: UserCoinHoldingService,
+    private val tradeService: EconomyTradeService,
 ) {
     fun populate(
         model: Model,
@@ -57,6 +59,9 @@ class CasinoPageContext(
         // from user_coin_holding), as a JSON island the convert panel reads
         // so players can cash any coin into credits without leaving the game.
         model.addAttribute("coinHoldingsJson", coinHoldingsJson(discordId, guildId, profile))
+        // The guild's real sell fee, so the "Bet (sell TOBY)" button sizes
+        // the sell with the same fee the server will charge.
+        model.addAttribute("sellFeeRate", tradeService.sellFeeRate(guildId))
         model.addAttribute("jackpotPool", jackpotService.getPool(guildId))
         model.addAttribute("jackpotWinPct", jackpotService.winProbabilityDisplay(guildId))
         model.addAttribute("jackpotStakeAnchor", jackpotService.stakeAnchor(guildId))

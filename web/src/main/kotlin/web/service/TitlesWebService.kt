@@ -152,7 +152,7 @@ class TitlesWebService(
         if (shortfall > 0L) {
             // Liquidate across ALL the player's coins (TOBY first), the same
             // path the casino auto top-up uses — so MOON/RUFF/TOBL can fund a
-            // title too. sellToCover handles slippage + the jackpot fee and
+            // title too. sellToCover handles price impact + the jackpot fee and
             // sells nothing if it can't reach the shortfall.
             val result = tradeService.sellToCover(
                 actorDiscordId, guildId, shortfall, tradeService.sellFeeRate(guildId)

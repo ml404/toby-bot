@@ -131,9 +131,12 @@
                 <button type="button" class="btn btn-danger" id="economy-sell">Sell</button>
             </div>
             <p class="hint">
-                Buys push the price up, sells push it down. The market also
-                drifts on its own every few minutes. Every trade pays a per-leg
-                fee into the server jackpot pool (rates above the chart).
+                Buys push the price up and sells push it down, coin by coin, so
+                a bigger order gets a worse average price. Selling what you just
+                bought puts the price back where it was and returns what you
+                paid, minus the fees. The market also drifts on its own every
+                few minutes. Every trade pays a per-leg fee into the server
+                jackpot pool (rates above the chart).
             </p>
         </section>
     </div>
@@ -177,6 +180,7 @@
 <script th:src="@{/js/api.js}"></script>
 <script th:src="@{/js/toasts.js}"></script>
 <script th:src="@{/js/economy-change.js}"></script>
+<script th:src="@{/js/coin-curve.js}"></script>
 <script th:src="@{/js/economy-quote.js}"></script>
 <script th:src="@{/js/economy.js}"></script>
 <script th:src="@{/js/economy-watches.js}"></script>

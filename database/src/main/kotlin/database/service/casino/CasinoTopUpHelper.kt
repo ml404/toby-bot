@@ -8,7 +8,7 @@ import database.service.user.UserService
 /**
  * Shared sell-to-cover-shortfall helper for the casino minigame
  * services. Mirrors the shape of [TitlesWebService.buyTitleWithTobyCoin]:
- * size the sell to cover the shortfall under midpoint slippage + the
+ * size the sell to cover the shortfall after price impact and the
  * jackpot fee, validate the player holds enough TOBY, then delegate to
  * [EconomyTradeService.sell] with `reason="CASINO_TOPUP"` so the
  * resulting trade row shows up on the chart with the right attribution.

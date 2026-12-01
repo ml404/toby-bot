@@ -101,7 +101,7 @@ class EconomyWebServiceTest {
         assertEquals(0.005, view!!.buyFeeRate, 1e-9)
         assertEquals(0.025, view.sellFeeRate, 1e-9)
         // tradeImpact is a public engine constant — sanity-check it's
-        // exposed at all so the page can do client-side slippage math.
+        // exposed at all so the page can do client-side price-impact math.
         assertTrue(view.tradeImpact > 0.0)
     }
 

@@ -58,6 +58,7 @@
     <script th:src="@{/js/casino-jackpot.js}"></script>
     <script th:src="@{/js/casino-jackpot-wheel.js}"></script>
     <script th:src="@{/js/casino-balance.js}"></script>
+    <script th:src="@{/js/coin-curve.js}"></script>
     <script th:src="@{/js/casino-topup.js}"></script>
     <script th:src="@{/js/casino-result.js}"></script>
     <script th:src="@{/js/casino-render.js}"></script>
@@ -71,7 +72,8 @@
         player holding MOON/RUFF/TOBL can fund a wager without leaving the
         game. Reuses the /economy/{guildId}/sell?coin= endpoint.
     -->
-    <script type="application/json" id="casino-coin-holdings" th:utext="${coinHoldingsJson}">[]</script>
+    <script type="application/json" id="casino-coin-holdings" th:utext="${coinHoldingsJson}"
+            th:attr="data-sell-fee-rate=${sellFeeRate}">[]</script>
     <script th:src="@{/js/casino-convert.js}"></script>
 </th:block>
 

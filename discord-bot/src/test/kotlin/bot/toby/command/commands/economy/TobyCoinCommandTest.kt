@@ -141,6 +141,7 @@ internal class TobyCoinCommandTest : CommandTest {
             newCredits = 8990L,
             newPrice = 100.20,
             fee = 10L,
+            feeRate = 0.01,
         )
         val sent = slot<String>()
 

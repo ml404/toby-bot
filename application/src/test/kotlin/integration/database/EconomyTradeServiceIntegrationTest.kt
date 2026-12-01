@@ -103,19 +103,19 @@ class EconomyTradeServiceIntegrationTest {
         assertEquals(openingHistorySize + 1, samples.size, "one sample should be appended")
         assertEquals(market.price, samples.last().price, 1e-9)
 
-        // Trade ledger: one row recorded with the MIDPOINT price (the
-        // average of pre- and post-pressure — what the trader actually
-        // paid per coin once slippage is accounted for).
+        // Trade ledger: one row recorded with the average fill price —
+        // the area under the price curve divided by the coins bought,
+        // i.e. what the trader actually paid per coin before the fee.
         val trades = marketService.listTradesSince(fx.guildId, java.time.Instant.EPOCH)
         assertEquals(1, trades.size, "buy should record exactly one trade row")
         val trade = trades.single()
         assertEquals("BUY", trade.side)
         assertEquals(5L, trade.amount)
         assertEquals(fx.discordId, trade.discordId)
-        val expectedMidpoint = (openingPrice + market.price) / 2.0
-        assertEquals(expectedMidpoint, trade.pricePerCoin, 1e-9, "marker must show midpoint fill price")
-        assertTrue(trade.pricePerCoin > openingPrice, "midpoint above pre-pressure for a buy")
-        assertTrue(trade.pricePerCoin < market.price, "midpoint below post-pressure for a buy")
+        val expectedFill = TobyCoinEngine.buyGross(openingPrice, 5L) / 5L
+        assertEquals(expectedFill, trade.pricePerCoin, 1e-9, "marker must show the average fill price")
+        assertTrue(trade.pricePerCoin > openingPrice, "average fill above pre-trade price for a buy")
+        assertTrue(trade.pricePerCoin < market.price, "average fill below post-trade price for a buy")
     }
 
     @Test
@@ -133,6 +133,24 @@ class EconomyTradeServiceIntegrationTest {
         assertEquals(0L, user.tobyCoins)
         assertEquals(openingPrice, marketService.getMarket(fx.guildId)!!.price, 1e-9)
         assertEquals(openingHistorySize, marketService.listAllHistory(fx.guildId).size)
+    }
+
+    /**
+     * The curve is exponential, so an absurd order costs more than a Long
+     * holds. It must be refused, not wrap round to a negative cost.
+     */
+    @Test
+    fun `buy too large to price is refused without touching the balance`() {
+        val fx = newFixture(openingCredits = 1_000L)
+        tradeService.loadOrCreateMarket(fx.guildId)
+
+        val outcome = tradeService.buy(fx.discordId, fx.guildId, 10_000_000L)
+
+        val refused = assertInstanceOf(TradeOutcome.InsufficientCredits::class.java, outcome)
+        assertTrue(refused.needed > 1_000L, "quoted cost must exceed the balance (was ${refused.needed})")
+        val user = userService.getUserById(fx.discordId, fx.guildId)!!
+        assertEquals(1_000L, user.socialCredit)
+        assertEquals(0L, user.tobyCoins)
     }
 
     @Test
@@ -194,12 +212,11 @@ class EconomyTradeServiceIntegrationTest {
     }
 
     /**
-     * Regression guard for the buy/sell round-trip exploit. Before
-     * midpoint pricing, a trader could buy N coins at the pre-pressure
-     * price, then immediately sell them at the (pumped) post-pressure
-     * price — pocketing roughly `TRADE_IMPACT × N² × P` credits per
-     * round-trip. With midpoint fills both legs eat half the slippage,
-     * so the round-trip is guaranteed to net non-positive.
+     * Regression guard for the buy/sell round-trip exploit. When buys
+     * paid the pre-trade price and sells received the post-trade price,
+     * a trader could pocket roughly `TRADE_IMPACT × N² × P` credits per
+     * round-trip. Orders now pay the exact area under the price curve,
+     * which refunds a round trip exactly, so the fees make it a loss.
      */
     @Test
     fun `buy then immediate sell does not net credits`() {
@@ -286,7 +303,7 @@ class EconomyTradeServiceIntegrationTest {
         }
 
         // Pressure is multiplicative: n sequential buys of c coins produce
-        // price = p0 * (1 + k*c)^n regardless of order, because multiplication
+        // price = p0 * e^(k*c*n) regardless of order, because multiplication
         // commutes. The lock guarantees each buy sees its predecessor's price.
         val expected = generateSequence(openingPrice) { TobyCoinEngine.applyBuyPressure(it, coinsPerBuy) }
             .drop(1)
