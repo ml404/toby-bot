@@ -1,5 +1,12 @@
 [
   {
+    "date": "December 2026",
+    "title": "Rank the monthly board by credits earned, not balance change",
+    "summary": "_Requested by Matt · project thread_",
+    "emoji": "🛡️",
+    "prNumber": 784
+  },
+  {
     "date": "November 2026",
     "title": "Bump web npm dependencies (combined Dependabot PRs)",
     "summary": "_Requested by Matt · project thread_",
