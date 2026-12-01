@@ -12,7 +12,7 @@ import database.service.leveling.LevelRoleRewardService
 import database.service.lottery.LotteryHelper
 import database.service.economy.MonthlyCreditSnapshotService
 import database.service.guild.TitleService
-import database.service.activity.UbiDailyService
+import database.service.activity.VoiceCreditDailyService
 import database.service.user.UserService
 import database.service.activity.VoiceSessionService
 import net.dv8tion.jda.api.EmbedBuilder
@@ -44,7 +44,7 @@ class ModerationWebService(
     private val voiceSessionService: VoiceSessionService,
     private val titleService: TitleService,
     private val snapshotService: MonthlyCreditSnapshotService,
-    private val ubiDailyService: UbiDailyService,
+    private val voiceCreditDailyService: VoiceCreditDailyService,
     private val levelRoleRewardService: LevelRoleRewardService,
     private val autoRoleService: AutoRoleService,
     private val casinoAuditService: CasinoAuditService,
@@ -233,21 +233,18 @@ class ModerationWebService(
         }
         val existingBaselines = safely("prior snapshots", emptyList()) {
             snapshotService.listForGuildDate(guildId, thisMonthStart)
-        }.associateBy { it.discordId }.toMutableMap()
+        }.associateBy { it.discordId }
 
-        // UBI grants land in socialCredit but represent a fixed handout, not
-        // earned activity. Subtract them so the leaderboard reflects voice +
-        // command + intro + trade earnings only.
-        val ubiByUser = safely("this-month UBI", emptyMap()) {
-            ubiDailyService.sumGrantedInRangeByUser(guildId, thisMonthStart, nextMonthStart)
+        // Credits earned this month come from the daily earnings ledger, the
+        // same source as the monthly board, so spending, gambling, trades and
+        // tips can't cancel them out and UBI is never counted.
+        val earnedThisMonth = safely("this-month earnings", emptyMap()) {
+            voiceCreditDailyService.sumEarnedInRangeByUser(guildId, thisMonthStart, nextMonthStart)
         }
 
         // Lazy-baseline: if a user has no snapshot row for this month's 1st
-        // (fresh deploy, new guild, bot was down on the 1st), the scheduled
-        // job hasn't run for them and "this month" delta would report 0
-        // forever. Snapshot their current balance now so the NEXT earn
-        // produces a correct delta. One-time cost: earnings between the 1st
-        // and this first visit are baked into the baseline.
+        // (fresh deploy, new guild, bot was down on the 1st), snapshot their
+        // current balance now so the wallet's "+/- this month" has a baseline.
         users.forEach { dto ->
             if (!existingBaselines.containsKey(dto.discordId)) {
                 safely("lazy baseline for ${dto.discordId}", null as database.dto.economy.MonthlyCreditSnapshotDto?) {
@@ -260,7 +257,7 @@ class ModerationWebService(
                             tobyCoins = dto.tobyCoins
                         )
                     )
-                }?.let { existingBaselines[dto.discordId] = it }
+                }
             }
         }
 
@@ -272,10 +269,6 @@ class ModerationWebService(
                     dto.activeTitleId?.let { titleService.getById(it) }?.label
                 }
                 val current = dto.socialCredit ?: 0L
-                val baseline = existingBaselines[dto.discordId]?.socialCredit
-                val rawDelta = if (baseline == null) 0L else current - baseline
-                val ubiThisMonth = ubiByUser[dto.discordId] ?: 0L
-                val creditsDelta = (rawDelta - ubiThisMonth).coerceAtLeast(0L)
                 LeaderboardRow(
                     rank = index + 1,
                     discordId = dto.discordId.toString(),
@@ -287,7 +280,7 @@ class ModerationWebService(
                     xp = dto.xp,
                     voiceSecondsLifetime = lifetimeVoice[dto.discordId] ?: 0L,
                     voiceSecondsThisMonth = thisMonthVoice[dto.discordId] ?: 0L,
-                    creditsEarnedThisMonth = creditsDelta
+                    creditsEarnedThisMonth = earnedThisMonth[dto.discordId] ?: 0L
                 )
             }
     }

@@ -4,7 +4,6 @@ import common.events.social.StreakClaimedEvent
 import database.dto.guild.ConfigDto
 import database.dto.social.LoginStreakDto
 import database.dto.user.UserDto
-import database.dto.activity.VoiceCreditDailyDto
 import database.dto.leveling.XpDailyDto
 import database.persistence.social.LoginStreakPersistence
 import database.service.social.impl.DefaultLoginStreakService
@@ -23,7 +22,6 @@ import database.service.social.LoginStreakService
 import database.service.social.SocialCreditAwardService
 import database.service.social.StreakStatus
 import database.service.user.UserService
-import database.service.activity.VoiceCreditDailyService
 import database.service.leveling.XpAwardService
 import database.service.leveling.XpDailyService
 
@@ -299,16 +297,6 @@ class LoginStreakServiceTest {
         override fun get(discordId: Long, guildId: Long, date: LocalDate): XpDailyDto? =
             rows[Triple(discordId, guildId, date)]
         override fun upsert(row: XpDailyDto): XpDailyDto {
-            rows[Triple(row.discordId, row.guildId, row.earnDate)] = row
-            return row
-        }
-    }
-
-    private class InMemoryVoiceCreditDailyService : VoiceCreditDailyService {
-        private val rows = mutableMapOf<Triple<Long, Long, LocalDate>, VoiceCreditDailyDto>()
-        override fun get(discordId: Long, guildId: Long, date: LocalDate): VoiceCreditDailyDto? =
-            rows[Triple(discordId, guildId, date)]
-        override fun upsert(row: VoiceCreditDailyDto): VoiceCreditDailyDto {
             rows[Triple(row.discordId, row.guildId, row.earnDate)] = row
             return row
         }

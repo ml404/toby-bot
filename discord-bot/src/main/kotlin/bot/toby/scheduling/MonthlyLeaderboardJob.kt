@@ -8,7 +8,7 @@ import database.service.guild.ConfigService
 import database.service.economy.MonthlyCoinHoldingSnapshotService
 import database.service.economy.MonthlyCreditSnapshotService
 import database.service.economy.UserCoinHoldingService
-import database.service.activity.UbiDailyService
+import database.service.activity.VoiceCreditDailyService
 import database.service.user.UserService
 import database.service.activity.VoiceSessionService
 import net.dv8tion.jda.api.EmbedBuilder
@@ -34,7 +34,7 @@ class MonthlyLeaderboardJob @Autowired constructor(
     private val voiceSessionService: VoiceSessionService,
     private val snapshotService: MonthlyCreditSnapshotService,
     private val configService: ConfigService,
-    private val ubiDailyService: UbiDailyService,
+    private val voiceCreditDailyService: VoiceCreditDailyService,
     private val hourGate: GuildHourGate,
     private val coinHoldingService: UserCoinHoldingService,
     private val coinHoldingSnapshotService: MonthlyCoinHoldingSnapshotService,
@@ -66,8 +66,8 @@ class MonthlyLeaderboardJob @Autowired constructor(
      *    the frozen value is the balance at exactly the month boundary.
      * 2. When the current UTC hour matches the guild's `MONTHLY_LEADERBOARD_HOUR`
      *    config (default [DEFAULT_LEADERBOARD_HOUR] = 12:00 UTC) the board is
-     *    posted, computed purely from the frozen boundary snapshots — never the
-     *    live balance.
+     *    posted. Credits earned come from last month's daily earnings ledger;
+     *    the total is the frozen boundary balance, never the live one.
      *
      * Spring's cron scheduler doesn't replay missed ticks, so the post fires at
      * most once per month per guild.
@@ -169,44 +169,29 @@ class MonthlyLeaderboardJob @Autowired constructor(
         users: List<database.dto.user.UserDto>,
         boundarySnapshots: Map<Long, MonthlyCreditSnapshotDto>
     ) {
-        val priorSnapshots = snapshotService.listForGuildDate(guild.idLong, previousMonthStart)
-            .associateBy { it.discordId }
-
-        val previousMonthRange = previousMonthStart.atStartOfDay().toInstant(ZoneOffset.UTC) to
-                thisMonthStart.atStartOfDay().toInstant(ZoneOffset.UTC)
         val voiceSecondsByUser = voiceSessionService.sumCountedSecondsInRangeByUser(
             guild.idLong,
-            previousMonthRange.first,
-            previousMonthRange.second
+            previousMonthStart.atStartOfDay().toInstant(ZoneOffset.UTC),
+            thisMonthStart.atStartOfDay().toInstant(ZoneOffset.UTC)
         )
-        // UBI grants land in socialCredit but are a fixed handout, not earned
-        // activity — subtract them so the leaderboard reflects voice + command
-        // + intro + trade earnings only.
-        val ubiByUser = ubiDailyService.sumGrantedInRangeByUser(
+        // Earned = what last month's activity (voice, commands, intros, web)
+        // paid out, read straight from the daily earnings ledger. Deriving it
+        // from the balance change instead lets every spend, casino loss, trade
+        // and tip cancel real earnings out, and needs a start-of-month snapshot
+        // that may never have been taken. UBI never reaches this ledger.
+        val earnedByUser = voiceCreditDailyService.sumEarnedInRangeByUser(
             guild.idLong, previousMonthStart, thisMonthStart
         )
 
         val rows = users
             .filter { dto -> guild.getMemberById(dto.discordId)?.user?.isBot != true }
             .map { dto ->
-                // End-of-last-month total = the balance frozen at this month's
-                // boundary (00:00 on the 1st). Fall back to the live balance only
-                // if the boundary freeze somehow never ran for this user.
-                val endTotal = boundarySnapshots[dto.discordId]?.socialCredit ?: (dto.socialCredit ?: 0L)
-                // Start-of-last-month total = the previous month's boundary snapshot.
-                val startTotal = priorSnapshots[dto.discordId]?.socialCredit
-                // No prior-month snapshot means we have no starting point to
-                // measure last month's change against, so report 0 earned rather
-                // than counting the user's whole balance. Mirrors the web
-                // leaderboards; the boundary snapshot frozen above seeds the
-                // baseline so next month's earnings are correct.
-                val ubi = ubiByUser[dto.discordId] ?: 0L
-                val creditsEarned = if (startTotal == null) 0L
-                    else (endTotal - startTotal - ubi).coerceAtLeast(0L)
                 MonthlyRow(
                     discordId = dto.discordId,
-                    creditsEarned = creditsEarned,
-                    endTotal = endTotal,
+                    creditsEarned = earnedByUser[dto.discordId] ?: 0L,
+                    // Balance frozen at this month's boundary (00:00 on the 1st);
+                    // the live balance only if the freeze never ran for this user.
+                    endTotal = boundarySnapshots[dto.discordId]?.socialCredit ?: (dto.socialCredit ?: 0L),
                     voiceSeconds = voiceSecondsByUser[dto.discordId] ?: 0L
                 )
             }
@@ -272,8 +257,8 @@ class MonthlyLeaderboardJob @Autowired constructor(
             .setDescription(description)
             .setColor(Color(0xFFD700))
             .setFooter(
-                "Credits = earned last month (voice-time included, UBI excluded). " +
-                        "Total = balance at month end. Frozen at the 1st."
+                "Credits = earned last month from voice, commands and intros " +
+                        "(UBI, bonuses, gambling and trades excluded). Total = balance at month end."
             )
             .build()
     }

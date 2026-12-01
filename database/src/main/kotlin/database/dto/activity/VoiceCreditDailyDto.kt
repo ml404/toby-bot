@@ -16,6 +16,13 @@ import java.time.LocalDate
         query = "select count(d) from VoiceCreditDailyDto d " +
                 "where d.discordId = :discordId and d.guildId = :guildId " +
                 "and d.earnDate >= :from and d.credits > 0"
+    ),
+    NamedQuery(
+        name = "VoiceCreditDailyDto.sumEarnedInRangeByUser",
+        query = "select d.discordId, coalesce(sum(d.credits), 0) from VoiceCreditDailyDto d " +
+                "where d.guildId = :guildId " +
+                "and d.earnDate >= :from and d.earnDate < :until " +
+                "group by d.discordId"
     )
 )
 @Entity

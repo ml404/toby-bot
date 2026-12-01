@@ -7,7 +7,7 @@ import database.dto.user.UserDto
 import database.service.guild.ConfigService
 import database.service.economy.MonthlyCreditSnapshotService
 import database.service.guild.TitleService
-import database.service.activity.UbiDailyService
+import database.service.activity.VoiceCreditDailyService
 import database.service.user.UserService
 import database.service.activity.VoiceSessionService
 import io.mockk.every
@@ -40,7 +40,7 @@ class ModerationWebServiceTest {
     private lateinit var voiceSessionService: VoiceSessionService
     private lateinit var titleService: TitleService
     private lateinit var snapshotService: MonthlyCreditSnapshotService
-    private lateinit var ubiDailyService: UbiDailyService
+    private lateinit var voiceCreditDailyService: VoiceCreditDailyService
     private lateinit var levelRoleRewardService: database.service.leveling.LevelRoleRewardService
     private lateinit var autoRoleService: database.service.guild.AutoRoleService
     private lateinit var casinoAuditService: CasinoAuditService
@@ -65,7 +65,7 @@ class ModerationWebServiceTest {
         voiceSessionService = mockk(relaxed = true)
         titleService = mockk(relaxed = true)
         snapshotService = mockk(relaxed = true)
-        ubiDailyService = mockk(relaxed = true)
+        voiceCreditDailyService = mockk(relaxed = true)
         levelRoleRewardService = mockk(relaxed = true)
         autoRoleService = mockk(relaxed = true)
         casinoAuditService = mockk(relaxed = true)
@@ -79,7 +79,7 @@ class ModerationWebServiceTest {
             voiceSessionService,
             titleService,
             snapshotService,
-            ubiDailyService,
+            voiceCreditDailyService,
             levelRoleRewardService,
             autoRoleService,
             casinoAuditService,
@@ -928,9 +928,8 @@ class ModerationWebServiceTest {
         every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns mapOf(
             plainUserId to 3600L
         )
-        every { snapshotService.listForGuildDate(guildId, any()) } returns listOf(
-            MonthlyCreditSnapshotDto(discordId = plainUserId, guildId = guildId, socialCredit = 300L),
-            MonthlyCreditSnapshotDto(discordId = targetUserId, guildId = guildId, socialCredit = 200L)
+        every { voiceCreditDailyService.sumEarnedInRangeByUser(guildId, any(), any()) } returns mapOf(
+            plainUserId to 200L
         )
         every { titleService.getById(7L) } returns TitleDto(id = 7L, label = "⭐ Comrade", cost = 100L)
 
@@ -959,20 +958,18 @@ class ModerationWebServiceTest {
     }
 
     @Test
-    fun `getLeaderboard treats users with no prior snapshot as zero delta`() {
+    fun `getLeaderboard reports earnings even when no snapshot exists for this month`() {
         val user = UserDto(discordId = plainUserId, guildId = guildId).apply { socialCredit = 1_000L }
         every { userService.listGuildUsers(guildId) } returns listOf(user)
         mockMember(plainUserId)
         every { voiceSessionService.sumCountedSecondsLifetimeByUser(guildId) } returns emptyMap()
         every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns emptyMap()
         every { snapshotService.listForGuildDate(guildId, any()) } returns emptyList()
-        // Lazy-write returns a baseline DTO whose socialCredit matches current,
-        // so the delta for a first-time visit is 0 (consistent with the old
-        // behaviour — earnings from 1st-of-month to this visit get absorbed).
         every { snapshotService.upsertIfMissing(any()) } answers { firstArg() }
+        every { voiceCreditDailyService.sumEarnedInRangeByUser(guildId, any(), any()) } returns mapOf(plainUserId to 75L)
 
         val rows = service.getLeaderboard(guildId)
-        assertEquals(0L, rows.first().creditsEarnedThisMonth)
+        assertEquals(75L, rows.first().creditsEarnedThisMonth)
     }
 
     @Test
@@ -1014,46 +1011,48 @@ class ModerationWebServiceTest {
 
         val rows = service.getLeaderboard(guildId)
 
-        // Skipping lazy-write is the whole point — scheduled job already
-        // wrote the baseline, the user earned 50 since then.
-        assertEquals(50L, rows.first().creditsEarnedThisMonth)
+        assertEquals(1, rows.size)
         verify(exactly = 0) { snapshotService.upsertIfMissing(any()) }
     }
 
     @Test
-    fun `getLeaderboard subtracts this-month UBI grants from creditsEarnedThisMonth`() {
-        val user = UserDto(discordId = plainUserId, guildId = guildId).apply { socialCredit = 1_000L }
-        every { userService.listGuildUsers(guildId) } returns listOf(user)
-        mockMember(plainUserId)
-        every { voiceSessionService.sumCountedSecondsLifetimeByUser(guildId) } returns emptyMap()
-        every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns emptyMap()
-        every { snapshotService.listForGuildDate(guildId, any()) } returns listOf(
-            MonthlyCreditSnapshotDto(discordId = plainUserId, guildId = guildId, socialCredit = 200L)
-        )
-        // 600 of the 800-credit raw delta came from UBI; effective earnings = 200.
-        every { ubiDailyService.sumGrantedInRangeByUser(guildId, any(), any()) } returns mapOf(plainUserId to 600L)
-
-        val rows = service.getLeaderboard(guildId)
-
-        assertEquals(200L, rows.first().creditsEarnedThisMonth)
-    }
-
-    @Test
-    fun `getLeaderboard clamps at zero when UBI exceeds raw delta`() {
+    fun `getLeaderboard reads this month's earnings from the ledger, ignoring balance swings`() {
+        // Balance fell from 1000 to 100 (casino, UBI and all), yet the user
+        // earned 150 from activity. The old balance-delta maths showed 0.
         val user = UserDto(discordId = plainUserId, guildId = guildId).apply { socialCredit = 100L }
         every { userService.listGuildUsers(guildId) } returns listOf(user)
         mockMember(plainUserId)
         every { voiceSessionService.sumCountedSecondsLifetimeByUser(guildId) } returns emptyMap()
         every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns emptyMap()
         every { snapshotService.listForGuildDate(guildId, any()) } returns listOf(
-            MonthlyCreditSnapshotDto(discordId = plainUserId, guildId = guildId, socialCredit = 50L)
+            MonthlyCreditSnapshotDto(discordId = plainUserId, guildId = guildId, socialCredit = 1_000L)
         )
-        // User spent some on the casino; UBI total exceeds the raw delta.
-        every { ubiDailyService.sumGrantedInRangeByUser(guildId, any(), any()) } returns mapOf(plainUserId to 200L)
+        val from = slot<java.time.LocalDate>()
+        val until = slot<java.time.LocalDate>()
+        every {
+            voiceCreditDailyService.sumEarnedInRangeByUser(guildId, capture(from), capture(until))
+        } returns mapOf(plainUserId to 150L)
 
         val rows = service.getLeaderboard(guildId)
 
-        assertEquals(0L, rows.first().creditsEarnedThisMonth, "must not go negative")
+        assertEquals(150L, rows.first().creditsEarnedThisMonth)
+        val thisMonthStart = java.time.LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1)
+        assertEquals(thisMonthStart, from.captured)
+        assertEquals(thisMonthStart.plusMonths(1), until.captured)
+    }
+
+    @Test
+    fun `getLeaderboard shows zero earned when the ledger read fails`() {
+        val user = UserDto(discordId = plainUserId, guildId = guildId).apply { socialCredit = 100L }
+        every { userService.listGuildUsers(guildId) } returns listOf(user)
+        mockMember(plainUserId)
+        every { voiceCreditDailyService.sumEarnedInRangeByUser(guildId, any(), any()) } throws
+            RuntimeException("relation \"voice_credit_daily\" does not exist")
+
+        val rows = service.getLeaderboard(guildId)
+
+        assertEquals(1, rows.size)
+        assertEquals(0L, rows.first().creditsEarnedThisMonth)
     }
 
     @Test

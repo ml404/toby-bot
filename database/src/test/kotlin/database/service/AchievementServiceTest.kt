@@ -6,7 +6,6 @@ import database.dto.guild.AchievementProgressDto
 import database.dto.guild.ConfigDto
 import database.dto.guild.UserAchievementDto
 import database.dto.user.UserDto
-import database.dto.activity.VoiceCreditDailyDto
 import database.dto.leveling.XpDailyDto
 import database.persistence.guild.AchievementPersistence
 import database.service.guild.impl.DefaultAchievementService
@@ -23,7 +22,6 @@ import java.time.LocalDate
 import database.service.guild.ConfigService
 import database.service.social.SocialCreditAwardService
 import database.service.user.UserService
-import database.service.activity.VoiceCreditDailyService
 import database.service.leveling.XpAwardService
 import database.service.leveling.XpDailyService
 
@@ -367,16 +365,6 @@ class AchievementServiceTest {
         override fun get(discordId: Long, guildId: Long, date: LocalDate): XpDailyDto? =
             rows[Triple(discordId, guildId, date)]
         override fun upsert(row: XpDailyDto): XpDailyDto {
-            rows[Triple(row.discordId, row.guildId, row.earnDate)] = row
-            return row
-        }
-    }
-
-    private class InMemoryVoiceCreditDailyService : VoiceCreditDailyService {
-        private val rows = mutableMapOf<Triple<Long, Long, LocalDate>, VoiceCreditDailyDto>()
-        override fun get(discordId: Long, guildId: Long, date: LocalDate): VoiceCreditDailyDto? =
-            rows[Triple(discordId, guildId, date)]
-        override fun upsert(row: VoiceCreditDailyDto): VoiceCreditDailyDto {
             rows[Triple(row.discordId, row.guildId, row.earnDate)] = row
             return row
         }
