@@ -14,4 +14,10 @@ interface VoiceCreditDailyPersistence {
      * footprint before paying out a roll.
      */
     fun countDaysSince(discordId: Long, guildId: Long, from: LocalDate): Long
+
+    /**
+     * Credits each user earned in [guildId] on days in `[from, until)`, keyed
+     * by discord id. Users who earned nothing are absent.
+     */
+    fun sumEarnedInRangeByUser(guildId: Long, from: LocalDate, until: LocalDate): Map<Long, Long>
 }

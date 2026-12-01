@@ -15,4 +15,7 @@ class DefaultVoiceCreditDailyService @Autowired constructor(
         persistence.get(discordId, guildId, date)
 
     override fun upsert(row: VoiceCreditDailyDto): VoiceCreditDailyDto = persistence.upsert(row)
+
+    override fun sumEarnedInRangeByUser(guildId: Long, from: LocalDate, until: LocalDate): Map<Long, Long> =
+        persistence.sumEarnedInRangeByUser(guildId, from, until)
 }

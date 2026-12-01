@@ -7,7 +7,7 @@ import database.service.guild.ConfigService
 import database.service.leveling.LevelRoleRewardService
 import database.service.economy.MonthlyCreditSnapshotService
 import database.service.guild.TitleService
-import database.service.activity.UbiDailyService
+import database.service.activity.VoiceCreditDailyService
 import database.service.user.UserService
 import database.service.activity.VoiceSessionService
 import io.mockk.every
@@ -44,7 +44,7 @@ class ModerationWebServiceWelcomeTest {
     private lateinit var voiceSessionService: VoiceSessionService
     private lateinit var titleService: TitleService
     private lateinit var snapshotService: MonthlyCreditSnapshotService
-    private lateinit var ubiDailyService: UbiDailyService
+    private lateinit var voiceCreditDailyService: VoiceCreditDailyService
     private lateinit var levelRoleRewardService: LevelRoleRewardService
     private lateinit var autoRoleService: AutoRoleService
     private lateinit var casinoAuditService: CasinoAuditService
@@ -65,7 +65,7 @@ class ModerationWebServiceWelcomeTest {
         voiceSessionService = mockk(relaxed = true)
         titleService = mockk(relaxed = true)
         snapshotService = mockk(relaxed = true)
-        ubiDailyService = mockk(relaxed = true)
+        voiceCreditDailyService = mockk(relaxed = true)
         levelRoleRewardService = mockk(relaxed = true)
         autoRoleService = mockk(relaxed = true)
         casinoAuditService = mockk(relaxed = true)
@@ -73,7 +73,7 @@ class ModerationWebServiceWelcomeTest {
         guild = mockk(relaxed = true)
         service = ModerationWebService(
             jda, userService, configService, introWebService, voiceSessionService,
-            titleService, snapshotService, ubiDailyService, levelRoleRewardService,
+            titleService, snapshotService, voiceCreditDailyService, levelRoleRewardService,
             autoRoleService, casinoAuditService, eventPublisher,
         )
 

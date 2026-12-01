@@ -9,7 +9,7 @@ import database.service.guild.ConfigService
 import database.service.economy.MonthlyCoinHoldingSnapshotService
 import database.service.economy.MonthlyCreditSnapshotService
 import database.service.economy.UserCoinHoldingService
-import database.service.activity.UbiDailyService
+import database.service.activity.VoiceCreditDailyService
 import database.service.user.UserService
 import database.service.activity.VoiceSessionService
 import io.mockk.every
@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -41,7 +42,7 @@ class MonthlyLeaderboardJobTest {
     private lateinit var voiceSessionService: VoiceSessionService
     private lateinit var snapshotService: MonthlyCreditSnapshotService
     private lateinit var configService: ConfigService
-    private lateinit var ubiDailyService: UbiDailyService
+    private lateinit var voiceCreditDailyService: VoiceCreditDailyService
     private lateinit var coinHoldingService: UserCoinHoldingService
     private lateinit var coinHoldingSnapshotService: MonthlyCoinHoldingSnapshotService
     private lateinit var hourGate: GuildHourGate
@@ -51,13 +52,12 @@ class MonthlyLeaderboardJobTest {
 
     private val guildId = 100L
 
-    // Keep the real calendar date (so the existing LocalDate.now(UTC)-based
-    // stubs stay correct) but fix the hour to 12:00 UTC — the default
-    // MONTHLY_LEADERBOARD_HOUR — so the per-guild hour gate fires.
-    private val clock: Clock = Clock.fixed(
-        LocalDate.now(ZoneOffset.UTC).atTime(12, 0).toInstant(ZoneOffset.UTC),
-        ZoneOffset.UTC,
-    )
+    // The job only runs on the 1st, so pin the clock to a real month
+    // boundary: 1 Dec 2026 at 12:00 UTC, the default MONTHLY_LEADERBOARD_HOUR.
+    // The board then reports November 2026.
+    private val today: LocalDate = LocalDate.of(2026, 12, 1)
+    private val prevMonth: LocalDate = LocalDate.of(2026, 11, 1)
+    private val clock: Clock = clockAt(today, 12)
 
     @BeforeEach
     fun setup() {
@@ -66,7 +66,7 @@ class MonthlyLeaderboardJobTest {
         voiceSessionService = mockk(relaxed = true)
         snapshotService = mockk(relaxed = true)
         configService = mockk(relaxed = true)
-        ubiDailyService = mockk(relaxed = true)
+        voiceCreditDailyService = mockk(relaxed = true)
         coinHoldingService = mockk(relaxed = true)
         coinHoldingSnapshotService = mockk(relaxed = true)
         // Relaxed configService → getConfigByName null → gate uses default hour 12.
@@ -91,20 +91,28 @@ class MonthlyLeaderboardJobTest {
 
         job = MonthlyLeaderboardJob(
             jda, userService, voiceSessionService, snapshotService, configService,
-            ubiDailyService, hourGate, coinHoldingService, coinHoldingSnapshotService, clock,
+            voiceCreditDailyService, hourGate, coinHoldingService, coinHoldingSnapshotService, clock,
         )
     }
 
-    /** Build a job whose clock is fixed at [hour] UTC on the current date. */
-    private fun jobAtHour(hour: Int): MonthlyLeaderboardJob {
-        val c = Clock.fixed(
-            LocalDate.now(ZoneOffset.UTC).atTime(hour, 0).toInstant(ZoneOffset.UTC),
-            ZoneOffset.UTC,
-        )
-        return MonthlyLeaderboardJob(
+    private fun clockAt(date: LocalDate, hour: Int): Clock =
+        Clock.fixed(date.atTime(hour, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
+
+    /** Build a job whose clock is fixed at [hour] UTC on [date] (default 1 Dec 2026). */
+    private fun jobAtHour(hour: Int, date: LocalDate = today): MonthlyLeaderboardJob =
+        MonthlyLeaderboardJob(
             jda, userService, voiceSessionService, snapshotService, configService,
-            ubiDailyService, hourGate, coinHoldingService, coinHoldingSnapshotService, c,
+            voiceCreditDailyService, hourGate, coinHoldingService, coinHoldingSnapshotService,
+            clockAt(date, hour),
         )
+
+    private fun startOf(date: LocalDate): Instant = date.atStartOfDay().toInstant(ZoneOffset.UTC)
+
+    /** Stub the default system channel and capture the embed the job sends. */
+    private fun captureEmbed(): io.mockk.CapturingSlot<MessageEmbed> {
+        val embedSlot = slot<MessageEmbed>()
+        every { channel.sendMessageEmbeds(capture(embedSlot)) } returns mockk(relaxed = true)
+        return embedSlot
     }
 
     private fun member(id: Long, name: String, isBot: Boolean = false): Member {
@@ -239,141 +247,169 @@ class MonthlyLeaderboardJobTest {
     }
 
     @Test
-    fun `postMonthlyLeaderboard computes month delta using prior snapshot`() {
+    fun `credits earned come from last month's earnings ledger`() {
         val alice = UserDto(discordId = 1L, guildId = guildId).apply { socialCredit = 500L }
         every { userService.listGuildUsers(guildId) } returns listOf(alice)
         member(1L, "Alice")
-        // Prior snapshot says Alice had 200 at start of previous month → delta = 300.
-        every { snapshotService.listForGuildDate(guildId, any()) } answers {
-            val date = secondArg<java.time.LocalDate>()
-            if (date == java.time.LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1))
-                listOf(MonthlyCreditSnapshotDto(discordId = 1L, guildId = guildId, socialCredit = 200L))
-            else emptyList()
-        }
+        every { voiceCreditDailyService.sumEarnedInRangeByUser(guildId, prevMonth, today) } returns mapOf(1L to 300L)
         every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns mapOf(1L to 3600L)
-        every { configService.getConfigByName(any(), guildId.toString()) } returns null
-        val createAction = mockk<MessageCreateAction>(relaxed = true)
-        every { channel.sendMessageEmbeds(any<MessageEmbed>()) } returns createAction
+        val embedSlot = captureEmbed()
 
         job.postMonthlyLeaderboard()
 
-        // The embed was sent to the system channel
-        verify(exactly = 1) { channel.sendMessageEmbeds(any<MessageEmbed>()) }
+        val description = embedSlot.captured.description ?: ""
+        assertTrue(description.contains("Alice — 300 credits · 500 total · 1h 0m"), description)
+    }
+
+    @Test
+    fun `run on the 1st reads exactly the calendar month that just ended`() {
+        val alice = UserDto(discordId = 1L, guildId = guildId).apply { socialCredit = 500L }
+        every { userService.listGuildUsers(guildId) } returns listOf(alice)
+        member(1L, "Alice")
+        val embedSlot = captureEmbed()
+
+        job.postMonthlyLeaderboard()
+
+        // Earnings ledger: November's days only, [1 Nov, 1 Dec).
+        verify(exactly = 1) {
+            voiceCreditDailyService.sumEarnedInRangeByUser(guildId, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 1))
+        }
+        // Voice: sessions that started in [1 Nov 00:00Z, 1 Dec 00:00Z).
+        verify(exactly = 1) {
+            voiceSessionService.sumCountedSecondsInRangeByUser(
+                guildId, Instant.parse("2026-11-01T00:00:00Z"), Instant.parse("2026-12-01T00:00:00Z")
+            )
+        }
+        assertEquals("Monthly Social Credit Leaderboard — November 2026", embedSlot.captured.title)
+    }
+
+    @Test
+    fun `run on 1 January reports December of the previous year`() {
+        val newYear = LocalDate.of(2027, 1, 1)
+        val alice = UserDto(discordId = 1L, guildId = guildId).apply { socialCredit = 500L }
+        every { userService.listGuildUsers(guildId) } returns listOf(alice)
+        member(1L, "Alice")
+        every {
+            voiceCreditDailyService.sumEarnedInRangeByUser(guildId, LocalDate.of(2026, 12, 1), newYear)
+        } returns mapOf(1L to 42L)
+        val embedSlot = captureEmbed()
+
+        jobAtHour(12, newYear).postMonthlyLeaderboard()
+
+        assertEquals("Monthly Social Credit Leaderboard — December 2026", embedSlot.captured.title)
+        assertTrue((embedSlot.captured.description ?: "").contains("42 credits"))
+        verify(exactly = 1) {
+            voiceSessionService.sumCountedSecondsInRangeByUser(
+                guildId, startOf(LocalDate.of(2026, 12, 1)), startOf(newYear)
+            )
+        }
+    }
+
+    @Test
+    fun `ranks by credits earned and keeps only the top ten`() {
+        val users = (1L..12L).map { id ->
+            UserDto(discordId = id, guildId = guildId).apply { socialCredit = 1000L }
+        }
+        every { userService.listGuildUsers(guildId) } returns users
+        users.forEach { member(it.discordId, "User${it.discordId}") }
+        // User N earned N * 10 credits, so User12 leads and User1/User2 drop off.
+        every { voiceCreditDailyService.sumEarnedInRangeByUser(guildId, prevMonth, today) } returns
+            users.associate { it.discordId to it.discordId * 10L }
+        val embedSlot = captureEmbed()
+
+        job.postMonthlyLeaderboard()
+
+        val lines = (embedSlot.captured.description ?: "").lines()
+        assertEquals(10, lines.size)
+        assertTrue(lines.first().startsWith("**#1** User12 — 120 credits"), lines.first())
+        assertTrue(lines.last().startsWith("**#10** User3 — 30 credits"), lines.last())
     }
 
     @Test
     fun `postMonthlyLeaderboard excludes bots and users without positive activity`() {
         val tobyBot = UserDto(discordId = 1L, guildId = guildId).apply { socialCredit = 0L }
-        val fratLayton = UserDto(discordId = 2L, guildId = guildId).apply { socialCredit = 0L }
+        val fratLayton = UserDto(discordId = 2L, guildId = guildId).apply { socialCredit = 1880L }
         val alice = UserDto(discordId = 3L, guildId = guildId).apply { socialCredit = 100L }
         every { userService.listGuildUsers(guildId) } returns listOf(tobyBot, fratLayton, alice)
         member(1L, "TobyBot", isBot = true)
         member(2L, "FratLayton")
         member(3L, "Alice")
-        // FratLayton's prior snapshot was 1880 → delta = -1880, no voice → should be filtered out.
-        // Alice started the month at 0 → delta = 100 → positive activity, should appear.
-        every { snapshotService.listForGuildDate(guildId, any()) } returns listOf(
-            MonthlyCreditSnapshotDto(discordId = 2L, guildId = guildId, socialCredit = 1880L),
-            MonthlyCreditSnapshotDto(discordId = 3L, guildId = guildId, socialCredit = 0L)
-        )
-        every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns emptyMap()
-        every { configService.getConfigByName(any(), guildId.toString()) } returns null
-        val embedSlot = slot<MessageEmbed>()
-        val createAction = mockk<MessageCreateAction>(relaxed = true)
-        every { channel.sendMessageEmbeds(capture(embedSlot)) } returns createAction
+        // The bot "earned" (it shouldn't, but the board must not trust that),
+        // FratLayton earned nothing and had no voice, Alice earned 100.
+        every { voiceCreditDailyService.sumEarnedInRangeByUser(guildId, prevMonth, today) } returns
+            mapOf(1L to 50L, 3L to 100L)
+        val embedSlot = captureEmbed()
 
         job.postMonthlyLeaderboard()
 
         verify(exactly = 1) { channel.sendMessageEmbeds(any<MessageEmbed>()) }
         val description = embedSlot.captured.description ?: ""
         assertFalse(description.contains("TobyBot"), "Bot users must not appear on the leaderboard")
-        assertFalse(description.contains("FratLayton"), "Users with no positive activity must not appear")
-        assertTrue(description.contains("Alice"), "Users with positive activity should still appear")
+        assertFalse(description.contains("FratLayton"), "Users with no activity must not appear")
+        assertTrue(description.contains("Alice — 100 credits"), "Users with activity should appear: $description")
+    }
+
+    @Test
+    fun `voice time alone is enough to make the board`() {
+        val alice = UserDto(discordId = 1L, guildId = guildId).apply { socialCredit = 100L }
+        every { userService.listGuildUsers(guildId) } returns listOf(alice)
+        member(1L, "Alice")
+        every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns mapOf(1L to 5400L)
+        val embedSlot = captureEmbed()
+
+        job.postMonthlyLeaderboard()
+
+        assertTrue((embedSlot.captured.description ?: "").contains("Alice — 0 credits · 100 total · 1h 30m"))
     }
 
     @Test
     fun `postMonthlyLeaderboard shows no-activity message when only bots and inactive users exist`() {
         val tobyBot = UserDto(discordId = 1L, guildId = guildId).apply { socialCredit = 0L }
-        val fratLayton = UserDto(discordId = 2L, guildId = guildId).apply { socialCredit = 0L }
+        val fratLayton = UserDto(discordId = 2L, guildId = guildId).apply { socialCredit = 1880L }
         every { userService.listGuildUsers(guildId) } returns listOf(tobyBot, fratLayton)
         member(1L, "TobyBot", isBot = true)
         member(2L, "FratLayton")
-        every { snapshotService.listForGuildDate(guildId, any()) } returns listOf(
-            MonthlyCreditSnapshotDto(discordId = 2L, guildId = guildId, socialCredit = 1880L)
-        )
-        every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns emptyMap()
-        every { configService.getConfigByName(any(), guildId.toString()) } returns null
-        val embedSlot = slot<MessageEmbed>()
-        val createAction = mockk<MessageCreateAction>(relaxed = true)
-        every { channel.sendMessageEmbeds(capture(embedSlot)) } returns createAction
+        val embedSlot = captureEmbed()
 
         job.postMonthlyLeaderboard()
 
         val description = embedSlot.captured.description ?: ""
-        assertTrue(description.startsWith("No activity recorded"), "Expected no-activity message, got: $description")
+        assertTrue(description.startsWith("No activity recorded for November 2026"), "Expected no-activity message, got: $description")
     }
 
     @Test
-    fun `postMonthlyLeaderboard does not count full balance as earnings when no prior snapshot exists`() {
-        // Regression: with no prior-month snapshot, the board must NOT treat a
-        // user's entire current balance as "earned last month" — doing so ranks
-        // everyone by their lifetime total and turns the board into a current-
-        // standings list instead of a last-month snapshot. A missing baseline
-        // means 0 last-month credits (matches the web leaderboards), so a user
-        // with credits but no baseline and no voice is filtered out entirely.
+    fun `a balance with no earnings last month is not reported as earnings`() {
+        // Regression: the board must never treat a user's balance as "earned
+        // last month". No ledger rows and no voice means no row on the board.
         val alice = UserDto(discordId = 1L, guildId = guildId).apply { socialCredit = 5000L }
         every { userService.listGuildUsers(guildId) } returns listOf(alice)
         member(1L, "Alice")
-        every { snapshotService.listForGuildDate(guildId, any()) } returns emptyList()
-        every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns emptyMap()
-        every { configService.getConfigByName(any(), guildId.toString()) } returns null
-        val embedSlot = slot<MessageEmbed>()
-        val createAction = mockk<MessageCreateAction>(relaxed = true)
-        every { channel.sendMessageEmbeds(capture(embedSlot)) } returns createAction
+        val embedSlot = captureEmbed()
 
         job.postMonthlyLeaderboard()
 
-        verify(exactly = 1) { channel.sendMessageEmbeds(any<MessageEmbed>()) }
         val description = embedSlot.captured.description ?: ""
-        assertTrue(
-            description.startsWith("No activity recorded"),
-            "Expected no-activity message (baseline absent → 0 delta), got: $description"
-        )
-        assertFalse(
-            description.contains("5000"),
-            "Lifetime balance must not be reported as last-month earnings, got: $description"
-        )
+        assertTrue(description.startsWith("No activity recorded"), description)
+        assertFalse(description.contains("5000"), description)
     }
 
     @Test
-    fun `postMonthlyLeaderboard subtracts UBI grants from the credits delta`() {
-        val alice = UserDto(discordId = 1L, guildId = guildId).apply { socialCredit = 1000L }
+    fun `spending and gambling losses do not cancel out credits earned`() {
+        // Regression for the empty November 2026 board. Alice started November
+        // at 1000, earned 600 from activity, got 900 UBI and lost 2000 at the
+        // casino, ending on 500. The old balance-delta maths gave
+        // max(0, 500 - 1000 - 900) = 0 and dropped her from the board.
+        val alice = UserDto(discordId = 1L, guildId = guildId).apply { socialCredit = 500L }
         every { userService.listGuildUsers(guildId) } returns listOf(alice)
         member(1L, "Alice")
-        // Prior snapshot: Alice had 0 at start of previous month. Raw delta = 1000.
-        every { snapshotService.listForGuildDate(guildId, any()) } answers {
-            val date = secondArg<java.time.LocalDate>()
-            if (date == java.time.LocalDate.now(java.time.ZoneOffset.UTC).withDayOfMonth(1).minusMonths(1))
-                listOf(MonthlyCreditSnapshotDto(discordId = 1L, guildId = guildId, socialCredit = 0L))
-            else emptyList()
-        }
-        every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns emptyMap()
-        every { configService.getConfigByName(any(), guildId.toString()) } returns null
-        // 750 of those 1000 credits came from UBI.
-        every { ubiDailyService.sumGrantedInRangeByUser(guildId, any(), any()) } returns mapOf(1L to 750L)
-
-        val embedSlot = slot<MessageEmbed>()
-        val createAction = mockk<MessageCreateAction>(relaxed = true)
-        every { channel.sendMessageEmbeds(capture(embedSlot)) } returns createAction
+        every { snapshotService.listForGuildDate(guildId, prevMonth) } returns
+            listOf(MonthlyCreditSnapshotDto(discordId = 1L, guildId = guildId, snapshotDate = prevMonth, socialCredit = 1000L))
+        every { voiceCreditDailyService.sumEarnedInRangeByUser(guildId, prevMonth, today) } returns mapOf(1L to 600L)
+        val embedSlot = captureEmbed()
 
         job.postMonthlyLeaderboard()
 
-        verify(exactly = 1) { channel.sendMessageEmbeds(any<MessageEmbed>()) }
-        // 1000 raw - 750 UBI = 250 effective earnings.
-        val description = embedSlot.captured.description ?: ""
-        assert(description.contains("250 credits")) {
-            "expected description to show 250 credits after UBI subtraction, got: $description"
-        }
+        assertTrue((embedSlot.captured.description ?: "").contains("Alice — 600 credits · 500 total"))
     }
 
     @Test
@@ -445,73 +481,25 @@ class MonthlyLeaderboardJobTest {
     // ---------------------------------------------------------------------
 
     @Test
-    fun `earnings come from the frozen month-boundary snapshot, not the live balance`() {
-        val today = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1)
-        val prevMonth = today.minusMonths(1)
-        // Alice's LIVE balance has already drifted to 999 in the new month, but
-        // the authoritative end-of-last-month boundary snapshot froze her at 400.
-        val alice = UserDto(discordId = 1L, guildId = guildId).apply { socialCredit = 999L }
-        every { userService.listGuildUsers(guildId) } returns listOf(alice)
-        member(1L, "Alice")
-        every { snapshotService.listForGuildDate(guildId, prevMonth) } returns
-            listOf(MonthlyCreditSnapshotDto(discordId = 1L, guildId = guildId, snapshotDate = prevMonth, socialCredit = 100L))
-        // The boundary snapshot already exists (frozen at midnight), so the
-        // freeze is a no-op that returns the authoritative 400 — never 999.
-        every { snapshotService.upsertIfMissing(any()) } answers {
-            val dto = firstArg<MonthlyCreditSnapshotDto>()
-            if (dto.snapshotDate == today)
-                MonthlyCreditSnapshotDto(discordId = dto.discordId, guildId = guildId, snapshotDate = today, socialCredit = 400L)
-            else dto
-        }
-        every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns emptyMap()
-        every { configService.getConfigByName(any(), guildId.toString()) } returns null
-        val embedSlot = slot<MessageEmbed>()
-        val createAction = mockk<MessageCreateAction>(relaxed = true)
-        every { channel.sendMessageEmbeds(capture(embedSlot)) } returns createAction
-
-        job.postMonthlyLeaderboard()
-
-        val description = embedSlot.captured.description ?: ""
-        // Earnings = 400 (frozen end) - 100 (frozen start) = 300, NOT 999 - 100 = 899.
-        assertTrue(description.contains("300 credits"),
-            "expected frozen-boundary earnings of 300, got: $description")
-        assertFalse(description.contains("899"),
-            "must not derive earnings from the live balance (899): $description")
-    }
-
-    @Test
-    fun `end-of-month total comes from the frozen boundary even after the balance drops`() {
-        val today = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1)
-        val prevMonth = today.minusMonths(1)
-        // Alice ended last month at 400 (frozen) but has since spent down to 50
-        // in the new month. The board is a snapshot of last month, so it must
-        // still show her 400 total and her 300 of earnings.
+    fun `end-of-month total comes from the frozen boundary, not the live balance`() {
+        // Alice ended November at 400 (frozen at midnight) but has since spent
+        // down to 50. The board is a snapshot of November, so it shows 400.
         val alice = UserDto(discordId = 1L, guildId = guildId).apply { socialCredit = 50L }
         every { userService.listGuildUsers(guildId) } returns listOf(alice)
         member(1L, "Alice")
-        every { snapshotService.listForGuildDate(guildId, prevMonth) } returns
-            listOf(MonthlyCreditSnapshotDto(discordId = 1L, guildId = guildId, snapshotDate = prevMonth, socialCredit = 100L))
         every { snapshotService.upsertIfMissing(any()) } answers {
             val dto = firstArg<MonthlyCreditSnapshotDto>()
             if (dto.snapshotDate == today)
                 MonthlyCreditSnapshotDto(discordId = dto.discordId, guildId = guildId, snapshotDate = today, socialCredit = 400L)
             else dto
         }
-        every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns emptyMap()
-        every { configService.getConfigByName(any(), guildId.toString()) } returns null
-        val embedSlot = slot<MessageEmbed>()
-        val createAction = mockk<MessageCreateAction>(relaxed = true)
-        every { channel.sendMessageEmbeds(capture(embedSlot)) } returns createAction
+        every { voiceCreditDailyService.sumEarnedInRangeByUser(guildId, prevMonth, today) } returns mapOf(1L to 300L)
+        val embedSlot = captureEmbed()
 
         job.postMonthlyLeaderboard()
 
         val description = embedSlot.captured.description ?: ""
-        assertFalse(description.startsWith("No activity recorded"),
-            "live balance (50 < 100 baseline) wrongly drops Alice from the board: $description")
-        assertTrue(description.contains("400 total"),
-            "expected end-of-month total of 400 (frozen), got: $description")
-        assertTrue(description.contains("300 credits"),
-            "expected frozen-boundary earnings of 300, got: $description")
+        assertTrue(description.contains("300 credits · 400 total"), "expected frozen total of 400, got: $description")
     }
 
     @Test
@@ -525,7 +513,6 @@ class MonthlyLeaderboardJobTest {
         every { snapshotService.listForGuildDate(guildId, any()) } returns emptyList()
         every { voiceSessionService.sumCountedSecondsInRangeByUser(guildId, any(), any()) } returns emptyMap()
         every { configService.getConfigByName(any(), guildId.toString()) } returns null
-        val today = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(1)
 
         jobAtHour(0).postMonthlyLeaderboard()
 

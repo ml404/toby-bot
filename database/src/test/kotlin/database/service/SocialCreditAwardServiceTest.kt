@@ -12,7 +12,6 @@ import java.time.ZoneOffset
 import database.service.guild.ConfigService
 import database.service.social.SocialCreditAwardService
 import database.service.user.UserService
-import database.service.activity.VoiceCreditDailyService
 
 class SocialCreditAwardServiceTest {
 
@@ -190,18 +189,6 @@ class SocialCreditAwardServiceTest {
         override fun deleteUser(userDto: UserDto) { users.remove(userDto.discordId to userDto.guildId) }
         override fun deleteUserById(discordId: Long?, guildId: Long?) { users.remove(discordId!! to guildId!!) }
         override fun clearCache() {}
-    }
-
-    private class InMemoryVoiceCreditDailyService : VoiceCreditDailyService {
-        private val rows = mutableMapOf<Triple<Long, Long, LocalDate>, VoiceCreditDailyDto>()
-
-        override fun get(discordId: Long, guildId: Long, date: LocalDate): VoiceCreditDailyDto? =
-            rows[Triple(discordId, guildId, date)]
-
-        override fun upsert(row: VoiceCreditDailyDto): VoiceCreditDailyDto {
-            rows[Triple(row.discordId, row.guildId, row.earnDate)] = row
-            return row
-        }
     }
 
     private class InMemoryConfigService : ConfigService {
