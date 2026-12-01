@@ -1,6 +1,13 @@
 [
   {
     "date": "December 2026",
+    "title": "Price coin trades on an exponential curve instead of the midpoint",
+    "summary": "_Requested by Matt · project thread_",
+    "emoji": "♠️",
+    "prNumber": 785
+  },
+  {
+    "date": "December 2026",
     "title": "Rank the monthly board by credits earned, not balance change",
     "summary": "_Requested by Matt · project thread_",
     "emoji": "🛡️",
