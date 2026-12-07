@@ -19,7 +19,7 @@ buildscript {
         // snapshot is immutable, unlike a rolling build. The
         // youtube-source-bump workflow checks upstream weekly and opens a PR
         // when there is something newer, so only the value below changes.
-        youtube_common_version = 'e41dd95f8bd134b51e75080fb28cc805fecb431a-SNAPSHOT'
+        youtube_common_version = '7e11ffa8e378047f92cf6f61306be769d3bddb80-SNAPSHOT'
         lavasrc_version = '4.8.2'
     }
     repositories {
