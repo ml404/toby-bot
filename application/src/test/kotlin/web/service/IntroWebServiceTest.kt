@@ -1,7 +1,9 @@
 package web.service
 
+import database.dto.guild.ConfigDto
 import database.dto.music.MusicDto
 import database.dto.user.UserDto
+import database.service.guild.ConfigService
 import database.service.music.MusicFileService
 import database.service.user.UserService
 import io.mockk.every
@@ -29,6 +31,7 @@ class IntroWebServiceTest {
     private lateinit var userService: UserService
     private lateinit var musicFileService: MusicFileService
     private lateinit var jda: JDA
+    private lateinit var configService: ConfigService
     private lateinit var service: IntroWebService
 
     private val discordId = 111L
@@ -39,7 +42,9 @@ class IntroWebServiceTest {
         userService = mockk(relaxed = true)
         musicFileService = mockk(relaxed = true)
         jda = mockk(relaxed = true)
-        service = IntroWebService(userService, musicFileService, jda)
+        configService = mockk(relaxed = true)
+        every { configService.getConfigByName(any(), any()) } returns null
+        service = IntroWebService(userService, musicFileService, jda, configService)
     }
 
     @AfterEach
@@ -621,6 +626,30 @@ class IntroWebServiceTest {
         verify(exactly = 0) { musicFileService.createNewMusicFile(any()) }
     }
 
+    @Test
+    fun `setIntroByUrl accepts a longer video when the server has raised its limit`() {
+        configureIntroLimit(30)
+        val user = UserDto(discordId = discordId, guildId = guildId)
+        every { userService.getUserById(discordId, guildId) } returns user
+        val spyService = spyk(service)
+        every { spyService.fetchYouTubePreview(any()) } returns web.service.YouTubePreview(
+            videoId = "dQw4w9WgXcQ",
+            title = "Longer video",
+            thumbnailUrl = null,
+            durationSeconds = 30
+        )
+
+        val error = spyService.setIntroByUrl(discordId, guildId, "https://www.youtube.com/watch?v=dQw4w9WgXcQ", 90, null, null, null)
+
+        assertNull(error)
+    }
+
+    private fun configureIntroLimit(seconds: Int) {
+        val name = ConfigDto.Configurations.INTRO_MAX_DURATION_SECONDS.configValue
+        every { configService.getConfigByName(name, guildId.toString()) } returns
+            ConfigDto(name = name, value = seconds.toString(), guildId = guildId.toString())
+    }
+
     // updateIntroVolume
 
     @Test
@@ -691,38 +720,50 @@ class IntroWebServiceTest {
 
     @Test
     fun `validateClip accepts null clip when source is short enough`() {
-        assertNull(service.validateClip(null, null, 10_000))
+        assertNull(service.validateClip(guildId, null, null, 10_000))
     }
 
     @Test
     fun `validateClip rejects null clip when source longer than cap`() {
-        assertNotNull(service.validateClip(null, null, 60_000))
+        assertNotNull(service.validateClip(guildId, null, null, 60_000))
     }
 
     @Test
     fun `validateClip accepts a tight clip on a long source`() {
-        assertNull(service.validateClip(10_000, 22_000, 120_000))
+        assertNull(service.validateClip(guildId, 10_000, 22_000, 120_000))
     }
 
     @Test
     fun `validateClip rejects clip longer than cap`() {
-        assertNotNull(service.validateClip(0, 16_000, 60_000))
+        assertNotNull(service.validateClip(guildId, 0, 16_000, 60_000))
+    }
+
+    @Test
+    fun `validateClip follows the server's configured limit`() {
+        configureIntroLimit(30)
+        assertNull(service.validateClip(guildId, 0, 30_000, 60_000))
+        assertNotNull(service.validateClip(guildId, 0, 31_000, 60_000))
+    }
+
+    @Test
+    fun `maxIntroDurationSeconds defaults when the server has not set it`() {
+        assertEquals(common.intro.IntroClip.DEFAULT_DURATION_SECONDS, service.maxIntroDurationSeconds(guildId))
     }
 
     @Test
     fun `validateClip rejects end at or before start`() {
-        assertNotNull(service.validateClip(5_000, 5_000, 60_000))
-        assertNotNull(service.validateClip(5_000, 3_000, 60_000))
+        assertNotNull(service.validateClip(guildId, 5_000, 5_000, 60_000))
+        assertNotNull(service.validateClip(guildId, 5_000, 3_000, 60_000))
     }
 
     @Test
     fun `validateClip rejects end beyond source duration`() {
-        assertNotNull(service.validateClip(0, 20_000, 10_000))
+        assertNotNull(service.validateClip(guildId, 0, 20_000, 10_000))
     }
 
     @Test
     fun `validateClip rejects negative start`() {
-        assertNotNull(service.validateClip(-1, 1_000, 60_000))
+        assertNotNull(service.validateClip(guildId, -1, 1_000, 60_000))
     }
 
     // setIntroByUrl persists timestamps

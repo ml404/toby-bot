@@ -2,6 +2,7 @@ package web.service
 
 import database.dto.music.MusicDto
 import database.dto.user.UserDto
+import database.service.guild.ConfigService
 import database.service.music.MusicFileService
 import database.service.user.UserService
 import io.mockk.every
@@ -33,6 +34,7 @@ class IntroWebServiceTest {
     private lateinit var userService: UserService
     private lateinit var musicFileService: MusicFileService
     private lateinit var jda: JDA
+    private lateinit var configService: ConfigService
     private lateinit var service: IntroWebService
 
     private val discordId = 100L
@@ -43,7 +45,9 @@ class IntroWebServiceTest {
         userService = mockk(relaxed = true)
         musicFileService = mockk(relaxed = true)
         jda = mockk(relaxed = true)
-        service = IntroWebService(userService, musicFileService, jda)
+        configService = mockk(relaxed = true)
+        every { configService.getConfigByName(any(), any()) } returns null
+        service = IntroWebService(userService, musicFileService, jda, configService)
     }
 
     private fun user(vararg intros: MusicDto) = UserDto(discordId = discordId, guildId = guildId).apply {
@@ -59,50 +63,50 @@ class IntroWebServiceTest {
 
     @Test
     fun `validateClip accepts no clip when source within cap`() {
-        assertNull(service.validateClip(null, null, sourceDurationMs = null))
-        assertNull(service.validateClip(null, null, sourceDurationMs = 10_000))
+        assertNull(service.validateClip(guildId, null, null, sourceDurationMs = null))
+        assertNull(service.validateClip(guildId, null, null, sourceDurationMs = 10_000))
     }
 
     @Test
     fun `validateClip rejects an over-long unclipped source`() {
-        val msg = service.validateClip(null, null, sourceDurationMs = 20_000)
+        val msg = service.validateClip(guildId, null, null, sourceDurationMs = 20_000)
         assertNotNull(msg)
         assertTrue(msg!!.contains("too long"), msg)
     }
 
     @Test
     fun `validateClip rejects negative start`() {
-        assertEquals("Start time cannot be negative.", service.validateClip(-1, 5_000, null))
+        assertEquals("Start time cannot be negative.", service.validateClip(guildId, -1, 5_000, null))
     }
 
     @Test
     fun `validateClip rejects end before or equal to start`() {
-        assertEquals("End time must be greater than start time.", service.validateClip(5_000, 5_000, null))
-        assertEquals("End time must be greater than start time.", service.validateClip(5_000, 1_000, null))
+        assertEquals("End time must be greater than start time.", service.validateClip(guildId, 5_000, 5_000, null))
+        assertEquals("End time must be greater than start time.", service.validateClip(guildId, 5_000, 1_000, null))
     }
 
     @Test
     fun `validateClip rejects end beyond known source duration`() {
-        assertEquals("End time exceeds the source duration.", service.validateClip(0, 9_000, sourceDurationMs = 8_000))
+        assertEquals("End time exceeds the source duration.", service.validateClip(guildId, 0, 9_000, sourceDurationMs = 8_000))
     }
 
     @Test
     fun `validateClip rejects a clip span over the cap`() {
-        val msg = service.validateClip(0, 16_000, null)
+        val msg = service.validateClip(guildId, 0, 16_000, null)
         assertNotNull(msg)
         assertTrue(msg!!.contains("too long"), msg)
     }
 
     @Test
     fun `validateClip rejects start-only clip when remaining source exceeds cap`() {
-        val msg = service.validateClip(1_000, null, sourceDurationMs = 20_000)
+        val msg = service.validateClip(guildId, 1_000, null, sourceDurationMs = 20_000)
         assertNotNull(msg)
         assertTrue(msg!!.contains("too long"), msg)
     }
 
     @Test
     fun `validateClip accepts a valid bounded clip`() {
-        assertNull(service.validateClip(1_000, 6_000, sourceDurationMs = 30_000))
+        assertNull(service.validateClip(guildId, 1_000, 6_000, sourceDurationMs = 30_000))
     }
 
     // --- canonicaliseShortsUrl ------------------------------------------

@@ -61,7 +61,7 @@ class SetIntroFromMessageModal(
         // The same gate `/setintro` runs: one duration lookup, then the shared
         // clip rules decide. A long source is fine *if* it has been clipped,
         // which is exactly why the clip fields above are on this form.
-        introHelper.validateClipAgainstSource(pending.url, startMs, endMs) { error ->
+        introHelper.validateClipAgainstSource(pending.url, startMs, endMs, ctx.guild.idLong) { error ->
             if (error != null) {
                 logger.info { "Intro from message rejected: $error" }
                 reply(ctx, error)
@@ -126,8 +126,10 @@ class SetIntroFromMessageModal(
          * @param sourceLabel the file name or link taken off the message, shown
          *        as the form's title so the user can see they right-clicked the
          *        message they meant to.
+         * @param maxDurationSeconds the guild's intro length limit, shown as
+         *        the clip end placeholder.
          */
-        fun buildFor(sourceLabel: String, volume: Int): JdaModal {
+        fun buildFor(sourceLabel: String, volume: Int, maxDurationSeconds: Int): JdaModal {
             val volumeField = TextInput.create(FIELD_VOLUME, TextInputStyle.SHORT)
                 .setRequired(false)
                 .setRequiredRange(0, 3)
@@ -141,7 +143,7 @@ class SetIntroFromMessageModal(
             val endField = TextInput.create(FIELD_END, TextInputStyle.SHORT)
                 .setRequired(false)
                 .setRequiredRange(0, TIMESTAMP_FIELD_LIMIT)
-                .setPlaceholder("0:${"%02d".format(IntroClip.MAX_DURATION_SECONDS)}")
+                .setPlaceholder(IntroClip.format(IntroClip.maxClipDurationMs(maxDurationSeconds)))
                 .build()
 
             return JdaModal.create(MODAL_NAME, title(sourceLabel))

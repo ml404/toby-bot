@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test
 import database.service.guild.ConfigService
 import database.service.guild.cfgLong
 import database.service.guild.cfgLongMax
+import database.service.guild.introMaxDurationSeconds
+import common.intro.IntroClip
 
 /**
  * Read-time semantics for [cfgLong] and [cfgLongMax]. The interesting case
@@ -92,5 +94,25 @@ class ConfigReadersTest {
     fun `cfgLongMax returns stored value when above min`() {
         stored("1000")
         assertEquals(1000L, configService.cfgLongMax(key, guildId, default = 500L, min = 1L))
+    }
+
+    // ---- introMaxDurationSeconds ----
+
+    private fun storedIntroLength(value: String?) {
+        val name = ConfigDto.Configurations.INTRO_MAX_DURATION_SECONDS.configValue
+        every { configService.getConfigByName(name, guildId.toString()) } returns
+            value?.let { ConfigDto(name = name, value = it, guildId = guildId.toString()) }
+    }
+
+    @Test
+    fun `introMaxDurationSeconds defaults when the guild has not set it`() {
+        storedIntroLength(null)
+        assertEquals(IntroClip.DEFAULT_DURATION_SECONDS, configService.introMaxDurationSeconds(guildId))
+    }
+
+    @Test
+    fun `introMaxDurationSeconds reads the guild's value`() {
+        storedIntroLength("30")
+        assertEquals(30, configService.introMaxDurationSeconds(guildId))
     }
 }

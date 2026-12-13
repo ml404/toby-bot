@@ -72,7 +72,7 @@ class EditIntroModalTest {
         every { introHelper.canManageIntro(any(), any(), any()) } returns true
 
         // By default the clip passes validation; individual tests override.
-        every { introHelper.validateClipAgainstSource(any(), any(), any(), any()) } answers {
+        every { introHelper.validateClipAgainstSource(any(), any(), any(), any(), any()) } answers {
             lastArg<(String?) -> Unit>().invoke(null)
         }
     }
@@ -99,7 +99,7 @@ class EditIntroModalTest {
 
     @Test
     fun `the form is pre-filled from the intro`() {
-        val built = EditIntroModal.buildFor(intro(name = "My intro", volume = 55, start = 3_000, end = 9_000))
+        val built = EditIntroModal.buildFor(intro(name = "My intro", volume = 55, start = 3_000, end = 9_000), 15)
 
         assertEquals(EditIntroModal.customId("100_42_1"), built.id)
         assertEquals(5, built.components.size)
@@ -109,7 +109,7 @@ class EditIntroModalTest {
     fun `an unclipped intro opens with empty clip fields`() {
         // Nothing to assert beyond "it builds" — JDA rejects a null setValue,
         // which is exactly the regression this guards.
-        val built = EditIntroModal.buildFor(intro())
+        val built = EditIntroModal.buildFor(intro(), 15)
         assertEquals(5, built.components.size)
     }
 
@@ -207,7 +207,7 @@ class EditIntroModalTest {
     fun `a clip the shared rules reject is not saved`() {
         every { introHelper.findIntroById("100_42_1") } returns intro()
         fields(start = "0:00", end = "1:00")
-        every { introHelper.validateClipAgainstSource(any(), any(), any(), any()) } answers {
+        every { introHelper.validateClipAgainstSource(any(), any(), any(), any(), any()) } answers {
             lastArg<(String?) -> Unit>().invoke("Clip is too long (60s). Max allowed is 15s.")
         }
 
@@ -269,7 +269,7 @@ class EditIntroModalTest {
 
         modal.handle(ctx, 0)
 
-        verify { introHelper.validateClipAgainstSource(null, 1_000, 5_000, any()) }
+        verify { introHelper.validateClipAgainstSource(null, 1_000, 5_000, 100L, any()) }
     }
 
     @Test
@@ -279,7 +279,7 @@ class EditIntroModalTest {
 
         modal.handle(ctx, 0)
 
-        verify { introHelper.validateClipAgainstSource("https://www.youtube.com/watch?v=abc", 1_000, 5_000, any()) }
+        verify { introHelper.validateClipAgainstSource("https://www.youtube.com/watch?v=abc", 1_000, 5_000, any(), any()) }
     }
 
     // --- play-on-join switch ------------------------------------------------

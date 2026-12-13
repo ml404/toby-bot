@@ -73,6 +73,7 @@ class SetIntroFromMessageCommand @Autowired constructor(
                     is Source.Link -> source.url
                 },
                 volume = volume,
+                maxDurationSeconds = introHelper.maxIntroDurationSeconds(requestingUserDto.guildId),
             )
         ).queue()
     }

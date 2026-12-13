@@ -45,4 +45,17 @@ object IntroGuildPolicy {
 
     /** Loudness normalisation is on unless the guild stores "false". */
     fun normaliseVolume(raw: String?): Boolean = !raw.orEmpty().trim().equals("false", ignoreCase = true)
+
+    /**
+     * How many seconds an intro may play for in this guild.
+     *
+     * Missing or unparseable falls back to [IntroClip.DEFAULT_DURATION_SECONDS],
+     * so a guild that never touches the setting keeps the limit it always had.
+     * A stored value outside [IntroClip.DURATION_SECONDS_RANGE] is clamped
+     * rather than ignored: write-time validation rejects those, so one only
+     * appears if the ceiling itself is lowered later.
+     */
+    fun maxDurationSeconds(raw: String?): Int =
+        raw?.trim()?.toIntOrNull()?.coerceIn(IntroClip.DURATION_SECONDS_RANGE)
+            ?: IntroClip.DEFAULT_DURATION_SECONDS
 }

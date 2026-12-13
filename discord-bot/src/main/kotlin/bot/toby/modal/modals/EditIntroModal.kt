@@ -84,7 +84,7 @@ class EditIntroModal(
         // Source duration is only knowable for URL intros; for uploads the
         // callback validates span/ordering alone, exactly as the web form does.
         val sourceUrl = intro.takeIf { IntroPresenter.isUrlIntro(it) }?.musicBlob?.let { String(it) }
-        introHelper.validateClipAgainstSource(sourceUrl, startMs, endMs) { error ->
+        introHelper.validateClipAgainstSource(sourceUrl, startMs, endMs, ctx.guild.idLong) { error ->
             if (error != null) {
                 reply(ctx, error)
                 return@validateClipAgainstSource
@@ -154,8 +154,11 @@ class EditIntroModal(
          * Builds the editor pre-filled from [intro]. Every field is optional —
          * an untouched form submits the values it was opened with, so
          * "cancel by submitting" is a no-op rather than a wipe.
+         *
+         * @param maxDurationSeconds the guild's intro length limit, shown as
+         *        the clip end placeholder.
          */
-        fun buildFor(intro: MusicDto): JdaModal {
+        fun buildFor(intro: MusicDto, maxDurationSeconds: Int): JdaModal {
             val nameField = TextInput.create(FIELD_NAME, TextInputStyle.SHORT)
                 .setRequired(false)
                 .setRequiredRange(0, MAX_NAME_LENGTH)
@@ -175,7 +178,7 @@ class EditIntroModal(
             val endField = TextInput.create(FIELD_END, TextInputStyle.SHORT)
                 .setRequired(false)
                 .setRequiredRange(0, TIMESTAMP_FIELD_LIMIT)
-                .setPlaceholder("0:${"%02d".format(IntroClip.MAX_DURATION_SECONDS)}")
+                .setPlaceholder(IntroClip.format(IntroClip.maxClipDurationMs(maxDurationSeconds)))
                 .apply { IntroClip.format(intro.endMs).takeIf { it.isNotEmpty() }?.let { setValue(it) } }
                 .build()
 

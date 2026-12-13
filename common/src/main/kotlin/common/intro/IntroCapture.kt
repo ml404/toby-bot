@@ -5,7 +5,7 @@ package common.intro
  *
  * Nobody reaches for a command *while* the good bit is playing — they hear it,
  * decide, and then start typing. So the default window looks **backwards** from
- * the playhead: the fifteen seconds you just heard, not the fifteen seconds
+ * the playhead: the stretch you just heard, not the stretch that is
  * about to happen. Anticipating a drop is the rarer case, and the `start`/`end`
  * options are there for it.
  */
@@ -26,13 +26,14 @@ object IntroCapture {
      * @param durationMs the source length, or null when unknown. Lavaplayer
      *        reports [Long.MAX_VALUE] for live streams, which is treated as
      *        unknown.
-     * @param lengthMs how much to capture; defaults to the whole intro budget.
+     * @param lengthMs how much to capture: the guild's whole intro budget,
+     *        [IntroClip.maxClipDurationMs] of its configured limit.
      * @return the window, or null when there is no usable audio to point at.
      */
     fun windowFor(
         positionMs: Long,
         durationMs: Long?,
-        lengthMs: Long = IntroClip.MAX_CLIP_DURATION_MS.toLong(),
+        lengthMs: Long,
     ): Window? {
         if (lengthMs <= 0) return null
         // A source that reports no length at all has nothing to point at.

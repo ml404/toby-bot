@@ -34,9 +34,6 @@ import java.io.InputStream
 import java.net.URI
 import java.util.function.Consumer
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainCoroutineExtension::class)
@@ -103,6 +100,23 @@ class IntroHelperTest {
 
         assert(result == 70)
         verify { configService.getConfigByName(any(), any()) }
+    }
+
+    @Test
+    fun `maxIntroDurationSeconds reads the server's configured limit`() {
+        val name = database.dto.guild.ConfigDto.Configurations.INTRO_MAX_DURATION_SECONDS.configValue
+        every { configService.getConfigByName(name, "42") } returns mockk {
+            every { value } returns "30"
+        }
+
+        assertEquals(30, introHelper.maxIntroDurationSeconds(42L))
+    }
+
+    @Test
+    fun `maxIntroDurationSeconds falls back to the default when unset`() {
+        every { configService.getConfigByName(any(), any()) } returns null
+
+        assertEquals(common.intro.IntroClip.DEFAULT_DURATION_SECONDS, introHelper.maxIntroDurationSeconds(42L))
     }
 
     @Test
@@ -511,90 +525,6 @@ class IntroHelperTest {
         val result = introHelper.parseVolume(content)
 
         assert(result == null)
-    }
-
-
-
-
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun `checkForOverlyLongIntroDuration returns false when duration is below intro limit`() = runTest {
-        // Arrange
-        val url = "https://www.youtube.com/watch?v=validVideoId"
-        coEvery { httpHelper.getYouTubeVideoDuration(url) } returns 15.seconds
-
-        // Act
-        val result = introHelper.checkForOverlyLongIntroDuration(url)
-        advanceUntilIdle()
-
-        // Assert
-        assertFalse(result)
-    }
-
-    @Test
-    fun `checkForOverlyLongIntroDuration returns true when duration is above intro limit`() = runTest {
-        // Arrange
-        val url = "https://www.youtube.com/watch?v=validVideoId"
-        coEvery { httpHelper.getYouTubeVideoDuration(url) } returns 25.seconds
-
-        // Act
-        val result = introHelper.checkForOverlyLongIntroDuration(url)
-
-        // Assert
-        assertTrue(result)
-    }
-
-    @Test
-    fun `checkForOverlyLongIntroDuration returns false when duration is equal to intro limit`() = runTest {
-        // Arrange
-        val url = "https://www.youtube.com/watch?v=validVideoId"
-        coEvery { httpHelper.getYouTubeVideoDuration(url) } returns 15.seconds
-
-        // Act
-        val result = introHelper.checkForOverlyLongIntroDuration(url)
-
-        // Assert
-        assertFalse(result) // As the duration equals the limit
-    }
-
-    @Test
-    fun `checkForOverlyLongIntroDuration returns false when duration is null`() = runTest {
-        // Arrange
-        val url = "https://www.youtube.com/watch?v=invalidVideoId"
-        coEvery { httpHelper.getYouTubeVideoDuration(url) } returns null
-
-        // Act
-        val result = introHelper.checkForOverlyLongIntroDuration(url)
-
-        // Assert
-        assertFalse(result)
-    }
-
-    @Test
-    fun `checkForOverlyLongIntroDuration returns true when duration is over a minute`() = runTest {
-        // Arrange
-        val url = "https://www.youtube.com/watch?v=validVideoId"
-        coEvery { httpHelper.getYouTubeVideoDuration(url) } returns 1.minutes
-
-        // Act
-        val result = introHelper.checkForOverlyLongIntroDuration(url)
-
-        // Assert
-        assertTrue(result) // As the duration equals the limit
-    }
-
-    @Test
-    fun `checkForOverlyLongIntroDuration returns true when duration is over an hour`() = runTest {
-        // Arrange
-        val url = "https://www.youtube.com/watch?v=validVideoId"
-        coEvery { httpHelper.getYouTubeVideoDuration(url) } returns 1.hours
-
-        // Act
-        val result = introHelper.checkForOverlyLongIntroDuration(url)
-
-        // Assert
-        assertTrue(result) // As the duration equals the limit
     }
 
     // handleUrl — title stored as fileName

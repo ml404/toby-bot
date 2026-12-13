@@ -36,7 +36,8 @@ class EditIntroMenu @Autowired constructor(
         }
 
         logger.info { "Opening intro edit modal for '$selectedIntroId'" }
-        event.replyModal(EditIntroModal.buildFor(selectedIntro)).queue()
+        val maxDurationSeconds = introHelper.maxIntroDurationSeconds(ctx.guild.idLong)
+        event.replyModal(EditIntroModal.buildFor(selectedIntro, maxDurationSeconds)).queue()
     }
 
     override val name: String get() = EDIT_INTRO
