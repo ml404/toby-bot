@@ -1,6 +1,7 @@
 package bot.toby.modal.modals.setconfig
 
 import bot.toby.modal.modals.setconfig.SetConfigFieldValidator.FieldSpec
+import common.intro.IntroClip
 import database.dto.guild.ConfigDto.Configurations
 import database.service.guild.ConfigService
 import org.springframework.stereotype.Component
@@ -16,6 +17,8 @@ import org.springframework.stereotype.Component
  * unset theirs. The volume key moves here so the intro settings are in one
  * place, which also frees a slot in the general modal (Discord caps modals at
  * five fields).
+ *
+ * The max intro length takes the fifth and last slot, so this modal is full.
  */
 @Component
 class SetConfigIntroModal(
@@ -30,6 +33,8 @@ class SetConfigIntroModal(
         Configurations.INTRO_VOLUME to FieldSpec.IntRange("Default intro volume", 0..200),
         Configurations.INTRO_NORMALISE_VOLUME to FieldSpec.BoolStrict("Match intro loudness"),
         Configurations.INTRO_EXCLUDED_CHANNELS to FieldSpec.VoiceChannelIdList("Silent channels (ids)"),
+        Configurations.INTRO_MAX_DURATION_SECONDS to
+            FieldSpec.IntRange("Max intro length (seconds)", IntroClip.DURATION_SECONDS_RANGE),
     )
 
     override val fieldIds: Map<Configurations, String> = mapOf(
@@ -37,6 +42,7 @@ class SetConfigIntroModal(
         Configurations.INTRO_VOLUME to FIELD_INTRO_VOLUME,
         Configurations.INTRO_NORMALISE_VOLUME to FIELD_NORMALISE,
         Configurations.INTRO_EXCLUDED_CHANNELS to FIELD_EXCLUDED_CHANNELS,
+        Configurations.INTRO_MAX_DURATION_SECONDS to FIELD_MAX_DURATION,
     )
 
     companion object {
@@ -45,5 +51,6 @@ class SetConfigIntroModal(
         const val FIELD_INTRO_VOLUME = "intro_volume"
         const val FIELD_NORMALISE = "intro_normalise"
         const val FIELD_EXCLUDED_CHANNELS = "intro_excluded_channels"
+        const val FIELD_MAX_DURATION = "intro_max_duration"
     }
 }

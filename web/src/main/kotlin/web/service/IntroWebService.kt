@@ -10,6 +10,8 @@ import common.logging.DiscordLogger
 import common.media.MediaToken
 import database.dto.music.MusicDto
 import database.dto.user.UserDto
+import database.service.guild.ConfigService
+import database.service.guild.introMaxDurationSeconds
 import database.service.music.MusicFileService
 import database.service.user.UserService
 import net.dv8tion.jda.api.JDA
@@ -27,16 +29,16 @@ import java.util.concurrent.TimeUnit
 class IntroWebService(
     private val userService: UserService,
     private val musicFileService: MusicFileService,
-    private val jda: JDA
+    private val jda: JDA,
+    private val configService: ConfigService,
 ) {
     companion object {
         const val MAX_FILE_SIZE = 550 * 1024
 
         // Canonical values live in common.intro so the web form, the Discord
-        // slash commands and intros.js can't drift on the caps.
+        // slash commands and intros.js can't drift on the caps. The intro
+        // length limit is per guild: see [maxIntroDurationSeconds].
         const val MAX_INTRO_COUNT = IntroSlots.MAX_INTRO_COUNT
-        const val MAX_INTRO_DURATION_SECONDS = IntroClip.MAX_DURATION_SECONDS
-        const val MAX_CLIP_DURATION_MS = IntroClip.MAX_CLIP_DURATION_MS
         private val objectMapper = ObjectMapper()
         private val logger = DiscordLogger(IntroWebService::class.java)
         // Real ids are 11 chars of this alphabet; the upper bound leaves
@@ -242,7 +244,7 @@ class IntroWebService(
         val preview = fetchYouTubePreview(normalisedUrl)
         val sourceDurationMs = preview?.durationSeconds?.let { it * 1000 }
 
-        validateClip(startMs, endMs, sourceDurationMs)?.let { return it }
+        validateClip(guildId, startMs, endMs, sourceDurationMs)?.let { return it }
 
         val displayName = preview?.title ?: normalisedUrl
         val urlBytes = normalisedUrl.toByteArray()
@@ -301,7 +303,7 @@ class IntroWebService(
 
         // Source duration is unknown for uploaded files here — let the client-side
         // preview enforce bounds against the real audio. Clip-length rule still applies.
-        validateClip(startMs, endMs, sourceDurationMs = null)?.let { return it }
+        validateClip(guildId, startMs, endMs, sourceDurationMs = null)?.let { return it }
 
         val user = getOrCreateUser(discordId, guildId)
         val existingIntros = user.musicDtos.sortedBy { it.index }
@@ -333,14 +335,16 @@ class IntroWebService(
         return null
     }
 
+    /** The longest an intro may play for in [guildId], as the server has configured it. */
+    fun maxIntroDurationSeconds(guildId: Long): Int = configService.introMaxDurationSeconds(guildId)
+
     /**
-     * Validates a clip range against the source duration. Delegates to
-     * [IntroClip.validate] — the same rules the Discord `/setintro` and
-     * `/editintro` flows apply — and is kept here so existing callers and
-     * tests keep the service-level entry point.
+     * Validates a clip range against the source duration and the guild's
+     * length limit. Delegates to [IntroClip.validate] — the same rules the
+     * Discord `/setintro` and `/editintro` flows apply.
      */
-    fun validateClip(startMs: Int?, endMs: Int?, sourceDurationMs: Int?): String? =
-        IntroClip.validate(startMs, endMs, sourceDurationMs)
+    fun validateClip(guildId: Long, startMs: Int?, endMs: Int?, sourceDurationMs: Int?): String? =
+        IntroClip.validate(startMs, endMs, sourceDurationMs, maxIntroDurationSeconds(guildId))
 
     // Shared with the slash-command path via IntroSlots — see there for why
     // occupancy is read from the ids rather than the index column.
@@ -384,7 +388,7 @@ class IntroWebService(
                 fetchYouTubePreview(blobString)?.durationSeconds?.let { it * 1000 }
             } else null
         }
-        validateClip(startMs, endMs, sourceDurationMs)?.let { return it }
+        validateClip(guildId, startMs, endMs, sourceDurationMs)?.let { return it }
 
         dto.startMs = startMs
         dto.endMs = endMs

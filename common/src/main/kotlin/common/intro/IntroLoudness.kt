@@ -19,7 +19,7 @@ import kotlin.math.sqrt
  *
  * RMS rather than EBU R128 loudness: R128 needs K-weighting and gated
  * windowing over the whole programme, which is a lot of machinery for clips
- * capped at fifteen seconds. Plain RMS over the audio actually played gets
+ * capped at [IntroClip.MAX_DURATION_SECONDS]. Plain RMS over the audio actually played gets
  * the two tracks above within a few dB of each other, which is the entire
  * complaint.
  */

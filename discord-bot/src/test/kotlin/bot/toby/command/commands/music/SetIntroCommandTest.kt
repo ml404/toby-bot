@@ -454,9 +454,9 @@ internal class SetIntroCommandTest : MusicCommandTest {
     }
 
     @Test
-    fun `current captures the fifteen seconds behind the playhead`() = runTest {
+    fun `current captures the default limit behind the playhead`() = runTest {
         // You reach for the command *after* hearing the bit you liked, so the
-        // window looks backwards. Forwards would save the wrong fifteen seconds.
+        // window looks backwards. Forwards would save the wrong stretch.
         setIntroCommand = newCommand(StandardTestDispatcher(testScheduler))
         arrangeCurrent(playingTrack())
         mockClipOptions(null, null)
@@ -471,6 +471,25 @@ internal class SetIntroCommandTest : MusicCommandTest {
         assertEquals(85_000, saved.captured.startMs)
         assertEquals(100_000, saved.captured.endMs)
         assertEquals("https://www.youtube.com/watch?v=abc", String(saved.captured.musicBlob!!))
+    }
+
+    @Test
+    fun `current captures the server's whole intro limit when it has been raised`() = runTest {
+        setIntroCommand = newCommand(StandardTestDispatcher(testScheduler))
+        arrangeCurrent(playingTrack())
+        every { configService.getConfigByName("INTRO_MAX_DURATION_SECONDS", any()) } returns
+            ConfigDto("INTRO_MAX_DURATION_SECONDS", "30", "1")
+        mockClipOptions(null, null)
+
+        setIntroCommand.handleMusicCommand(
+            DefaultCommandContext(event), MusicCommandTest.playerManager, requestingUserDto, 0
+        )
+        advanceUntilIdle()
+
+        val saved = slot<MusicDto>()
+        verify { musicFileService.createNewMusicFile(capture(saved)) }
+        assertEquals(70_000, saved.captured.startMs)
+        assertEquals(100_000, saved.captured.endMs)
     }
 
     @Test

@@ -31,8 +31,9 @@
 - **URL Support**: Provide a YouTube URL or another music link.
 - **File Upload**: Upload a music file directly into the Discord chat.
 - **Volume Control**: Optionally set a volume between 0 and 100 when configuring your intro.
-- **Clips**: `start`/`end` bounds (`mm:ss` or raw seconds) pick a stretch out of a longer source, so a 15-second
-  limit doesn't mean a 15-second video. The same rules apply on Discord and on the web — see `common.intro.IntroClip`.
+- **Clips**: `start`/`end` bounds (`mm:ss` or raw seconds) pick a stretch out of a longer source, so the intro
+  length limit doesn't cap the video. The same rules apply on Discord and on the web — see `common.intro.IntroClip`.
+- **Length limit**: 15 seconds by default; each server can set its own, up to 30 seconds, with `/setconfig intro`.
 - **Slots**: up to three intros per server; TobyBot picks one at random on join, never repeating the one
   it played last. `/listintros` shows them all.
 - **On/off per intro**: switch one out of the rotation without deleting it — the slot, name, volume and

@@ -91,7 +91,7 @@ class SetIntroFromMessageModalTest {
         }
         every { introHelper.findUserById(discordId, guildId) } returns userDto
         // Pass the clip gate unless a test says otherwise.
-        every { introHelper.validateClipAgainstSource(any(), any(), any(), any()) } answers {
+        every { introHelper.validateClipAgainstSource(any(), any(), any(), any(), any()) } answers {
             lastArg<(String?) -> Unit>().invoke(null)
         }
     }
@@ -160,13 +160,13 @@ class SetIntroFromMessageModalTest {
 
         submit()
 
-        verify { introHelper.validateClipAgainstSource("https://www.youtube.com/watch?v=long", null, null, any()) }
+        verify { introHelper.validateClipAgainstSource("https://www.youtube.com/watch?v=long", null, null, guildId, any()) }
     }
 
     @Test
     fun `a source that fails the length gate is refused, not saved`() {
         parkUrl()
-        every { introHelper.validateClipAgainstSource(any(), any(), any(), any()) } answers {
+        every { introHelper.validateClipAgainstSource(any(), any(), any(), any(), any()) } answers {
             lastArg<(String?) -> Unit>().invoke("Video is too long (600s). Max allowed is 15s")
         }
 
@@ -184,7 +184,7 @@ class SetIntroFromMessageModalTest {
 
         submit(start = "1:00", end = "1:10")
 
-        verify { introHelper.validateClipAgainstSource(any(), 60_000, 70_000, any()) }
+        verify { introHelper.validateClipAgainstSource(any(), 60_000, 70_000, any(), any()) }
     }
 
     @Test
@@ -250,7 +250,7 @@ class SetIntroFromMessageModalTest {
 
     @Test
     fun `the form pre-fills the volume so submitting unchanged is a no-op`() {
-        val built = SetIntroFromMessageModal.buildFor("banger.mp3", 72)
+        val built = SetIntroFromMessageModal.buildFor("banger.mp3", 72, 15)
 
         val volumeField = built.components
             .mapNotNull { (it as? Label)?.child as? TextInput }
@@ -260,13 +260,23 @@ class SetIntroFromMessageModalTest {
 
     @Test
     fun `the clip fields start empty, matching the old one-click behaviour`() {
-        val built = SetIntroFromMessageModal.buildFor("banger.mp3", 72)
+        val built = SetIntroFromMessageModal.buildFor("banger.mp3", 72, 15)
         val fields = built.components
             .mapNotNull { (it as? Label)?.child as? TextInput }
             .associateBy { it.customId }
 
         assertEquals(null, fields[SetIntroFromMessageModal.FIELD_START]?.value)
         assertEquals(null, fields[SetIntroFromMessageModal.FIELD_END]?.value)
+    }
+
+    @Test
+    fun `the clip end placeholder shows the server's limit`() {
+        val built = SetIntroFromMessageModal.buildFor("banger.mp3", 72, 30)
+        val endField = built.components
+            .mapNotNull { (it as? Label)?.child as? TextInput }
+            .single { it.customId == SetIntroFromMessageModal.FIELD_END }
+
+        assertEquals("0:30", endField.placeHolder)
     }
 
     @Test
@@ -284,6 +294,6 @@ class SetIntroFromMessageModalTest {
 
     @Test
     fun `the form fits Discord's five-component modal cap`() {
-        assertTrue(SetIntroFromMessageModal.buildFor("a.mp3", 50).components.size <= 5)
+        assertTrue(SetIntroFromMessageModal.buildFor("a.mp3", 50, 15).components.size <= 5)
     }
 }

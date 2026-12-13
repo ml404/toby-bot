@@ -70,7 +70,7 @@ class SetConfigCommand @Autowired constructor(
 
     override val subCommands: List<SubcommandData> = listOf(
         SubcommandData(SUB_GENERAL, "Audio + auto-delete + move/leaderboard channels"),
-        SubcommandData(SUB_INTRO, "Intros on/off, default volume, loudness matching, silent channels"),
+        SubcommandData(SUB_INTRO, "Intros on/off, volume, loudness matching, silent channels, max length"),
         SubcommandData(SUB_ACTIVITY, "Game-activity tracking + UBI + daily credit cap"),
         SubcommandData(SUB_FEES, "Loss tribute, jackpot win %, Toby Coin trade fees"),
         SubcommandData(SUB_JACKPOT, "Jackpot stake anchor, cooldown, RTP gate, modlog channel"),

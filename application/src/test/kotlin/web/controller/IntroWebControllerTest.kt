@@ -102,6 +102,7 @@ class IntroWebControllerTest {
         val intros = listOf(web.service.IntroViewModel(id = "1_2_1", index = 1, fileName = "a.mp3", introVolume = 90, url = null))
         every { introWebService.getGuildName(guildId) } returns "Test Guild"
         every { introWebService.getUserIntros(discordId.toLong(), guildId) } returns intros
+        every { introWebService.maxIntroDurationSeconds(guildId) } returns 25
 
         val view = controller.introPage(guildId, null, mockUser, mockModel, mockRa)
 
@@ -110,6 +111,7 @@ class IntroWebControllerTest {
         verify { mockModel.addAttribute("guildName", "Test Guild") }
         verify { mockModel.addAttribute("atLimit", false) }
         verify { mockModel.addAttribute("maxIntros", IntroWebService.MAX_INTRO_COUNT) }
+        verify { mockModel.addAttribute("maxDurationSeconds", 25) }
     }
 
     // setIntro
@@ -294,7 +296,7 @@ class IntroWebControllerTest {
 
     @Test
     fun `preview rejects a blank url`() {
-        val response = controller.preview("")
+        val response = controller.preview("", guildId)
 
         assertEquals(400, response.statusCode.value())
         assertEquals("URL is required.", response.body?.error)
@@ -304,7 +306,7 @@ class IntroWebControllerTest {
     fun `preview reports a non-youtube url as unavailable rather than failing`() {
         every { introWebService.fetchYouTubePreview(any()) } returns null
 
-        val response = controller.preview("https://example.com/a.mp3")
+        val response = controller.preview("https://example.com/a.mp3", guildId)
 
         assertEquals(200, response.statusCode.value())
         assertEquals(true, response.body?.ok)
@@ -314,8 +316,9 @@ class IntroWebControllerTest {
     @Test
     fun `preview passes a short video`() {
         every { introWebService.fetchYouTubePreview(any()) } returns YouTubePreview("abc", "Title", "thumb", 10)
+        every { introWebService.validateClip(guildId, null, null, 10_000) } returns null
 
-        val response = controller.preview("https://youtu.be/abc")
+        val response = controller.preview("https://youtu.be/abc", guildId)
 
         assertEquals(true, response.body?.ok)
         assertEquals("abc", response.body?.videoId)
@@ -326,12 +329,13 @@ class IntroWebControllerTest {
     @Test
     fun `preview flags a video longer than the cap but still returns its metadata`() {
         every { introWebService.fetchYouTubePreview(any()) } returns YouTubePreview("abc", "Title", "thumb", 60)
+        every { introWebService.validateClip(guildId, null, null, 60_000) } returns "Video is too long (60s)."
 
-        val response = controller.preview("https://youtu.be/abc")
+        val response = controller.preview("https://youtu.be/abc", guildId)
 
         assertEquals(false, response.body?.ok)
         assertEquals("abc", response.body?.videoId)
-        assertNotNull(response.body?.error)
+        assertEquals("Video is too long (60s).", response.body?.error)
     }
 
     // undo-delete

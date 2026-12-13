@@ -1,5 +1,6 @@
 package database.service.guild
 
+import common.intro.IntroGuildPolicy
 import database.dto.guild.ConfigDto
 import database.service.guild.ConfigService
 
@@ -47,3 +48,12 @@ fun ConfigService.cfgLongMax(
     if (raw == 0L) return Long.MAX_VALUE
     return raw.coerceAtLeast(min)
 }
+
+/**
+ * How many seconds an intro may play for in [guildId]. Every surface that
+ * checks or describes an intro's length (the web form, `/setintro`, the
+ * edit modals) reads it here so they all apply the same limit.
+ */
+fun ConfigService.introMaxDurationSeconds(guildId: Long): Int = IntroGuildPolicy.maxDurationSeconds(
+    getConfigByName(ConfigDto.Configurations.INTRO_MAX_DURATION_SECONDS.configValue, guildId.toString())?.value
+)

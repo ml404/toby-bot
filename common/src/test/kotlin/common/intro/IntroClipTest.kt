@@ -8,6 +8,9 @@ import org.junit.jupiter.api.Test
 
 class IntroClipTest {
 
+    private val limit = IntroClip.DEFAULT_DURATION_SECONDS
+    private val limitMs = IntroClip.maxClipDurationMs(limit)
+
     // --- parseTimestamp -----------------------------------------------------
 
     @Test
@@ -74,43 +77,64 @@ class IntroClipTest {
 
     @Test
     fun `unclipped intro is fine when the source fits`() {
-        assertNull(IntroClip.validate(null, null, 10_000))
-        assertNull(IntroClip.validate(null, null, null))
+        assertNull(IntroClip.validate(null, null, 10_000, limit))
+        assertNull(IntroClip.validate(null, null, null, limit))
     }
 
     @Test
     fun `unclipped intro is rejected when the source is longer than the cap`() {
-        val error = IntroClip.validate(null, null, 60_000)
+        val error = IntroClip.validate(null, null, 60_000, limit)
         assertNotNull(error)
         assertTrue(error!!.contains("set a start/end clip"), "should point the user at clipping: $error")
     }
 
     @Test
     fun `a tight clip rescues a long source`() {
-        assertNull(IntroClip.validate(10_000, 22_000, 120_000))
+        assertNull(IntroClip.validate(10_000, 22_000, 120_000, limit))
     }
 
     @Test
     fun `clip longer than the cap is rejected`() {
-        assertNotNull(IntroClip.validate(0, IntroClip.MAX_CLIP_DURATION_MS + 1, 60_000))
-        assertNull(IntroClip.validate(0, IntroClip.MAX_CLIP_DURATION_MS, 60_000))
+        assertNotNull(IntroClip.validate(0, limitMs + 1, 60_000, limit))
+        assertNull(IntroClip.validate(0, limitMs, 60_000, limit))
     }
 
     @Test
     fun `end must be after start and within the source`() {
-        assertNotNull(IntroClip.validate(5_000, 5_000, 60_000))
-        assertNotNull(IntroClip.validate(5_000, 3_000, 60_000))
-        assertNotNull(IntroClip.validate(0, 20_000, 10_000))
-        assertNotNull(IntroClip.validate(-1, 1_000, 60_000))
+        assertNotNull(IntroClip.validate(5_000, 5_000, 60_000, limit))
+        assertNotNull(IntroClip.validate(5_000, 3_000, 60_000, limit))
+        assertNotNull(IntroClip.validate(0, 20_000, 10_000, limit))
+        assertNotNull(IntroClip.validate(-1, 1_000, 60_000, limit))
     }
 
     @Test
     fun `open-ended clip is measured against the rest of the source`() {
         // 120s source, start at 10s -> 110s of playback, way over the cap.
-        assertNotNull(IntroClip.validate(10_000, null, 120_000))
+        assertNotNull(IntroClip.validate(10_000, null, 120_000, limit))
         // Start late enough and the remainder fits.
-        assertNull(IntroClip.validate(110_000, null, 120_000))
+        assertNull(IntroClip.validate(110_000, null, 120_000, limit))
         // Unknown source duration can't be checked, so it passes.
-        assertNull(IntroClip.validate(10_000, null, null))
+        assertNull(IntroClip.validate(10_000, null, null, limit))
+    }
+
+    @Test
+    fun `the server's limit decides how long a clip may be`() {
+        val thirtySeconds = IntroClip.maxClipDurationMs(30)
+        assertNull(IntroClip.validate(0, thirtySeconds, 60_000, 30))
+        assertNotNull(IntroClip.validate(0, thirtySeconds, 60_000, IntroClip.DEFAULT_DURATION_SECONDS))
+        assertNotNull(IntroClip.validate(0, 6_000, 60_000, 5))
+    }
+
+    @Test
+    fun `the error quotes the server's limit`() {
+        val error = IntroClip.validate(0, 40_000, 60_000, 25)
+        assertTrue(error!!.contains("25s"), "should name the configured limit: $error")
+    }
+
+    @Test
+    fun `the default sits inside the range a server may choose`() {
+        assertTrue(IntroClip.DEFAULT_DURATION_SECONDS in IntroClip.DURATION_SECONDS_RANGE)
+        assertEquals(IntroClip.MAX_DURATION_SECONDS, IntroClip.DURATION_SECONDS_RANGE.last)
+        assertEquals(30, IntroClip.MAX_DURATION_SECONDS)
     }
 }

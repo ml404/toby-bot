@@ -151,6 +151,22 @@
                                    th:disabled="${!isOwner}">
                             <button type="button" class="btn save-config" th:disabled="${!isOwner}">Save</button>
                         </div>
+                        <div class="config-row" data-key="INTRO_MAX_DURATION_SECONDS">
+                            <label>
+                                Max intro length (seconds)
+                                <span class="config-hint"
+                                      th:text="|How long a member's intro may play for, up to ${T(common.intro.IntroClip).MAX_DURATION_SECONDS}s. Default ${T(common.intro.IntroClip).DEFAULT_DURATION_SECONDS}s. Lowering it doesn't trim intros already saved.|">
+                                    How long a member's intro may play for.
+                                </span>
+                            </label>
+                            <input type="number"
+                                   th:min="${T(common.intro.IntroClip).MIN_DURATION_SECONDS}"
+                                   th:max="${T(common.intro.IntroClip).MAX_DURATION_SECONDS}"
+                                   th:value="${overview.config['INTRO_MAX_DURATION_SECONDS']}"
+                                   th:placeholder="${T(common.intro.IntroClip).DEFAULT_DURATION_SECONDS}"
+                                   th:disabled="${!isOwner}">
+                            <button type="button" class="btn save-config" th:disabled="${!isOwner}">Save</button>
+                        </div>
                         <div class="config-row" data-key="INTRO_NORMALISE_VOLUME">
                             <label>
                                 Match intro loudness

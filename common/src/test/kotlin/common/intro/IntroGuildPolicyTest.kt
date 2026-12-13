@@ -89,4 +89,27 @@ class IntroGuildPolicyTest {
         assertTrue(IntroGuildPolicy.normaliseVolume("true"))
         assertFalse(IntroGuildPolicy.normaliseVolume("false"))
     }
+
+    // --- max intro length ---------------------------------------------------
+
+    @Test
+    fun `a guild with no length setting gets the default`() {
+        assertEquals(IntroClip.DEFAULT_DURATION_SECONDS, IntroGuildPolicy.maxDurationSeconds(null))
+        assertEquals(IntroClip.DEFAULT_DURATION_SECONDS, IntroGuildPolicy.maxDurationSeconds(""))
+        assertEquals(IntroClip.DEFAULT_DURATION_SECONDS, IntroGuildPolicy.maxDurationSeconds("thirty"))
+    }
+
+    @Test
+    fun `a configured length is used as stored`() {
+        assertEquals(30, IntroGuildPolicy.maxDurationSeconds("30"))
+        assertEquals(20, IntroGuildPolicy.maxDurationSeconds(" 20 "))
+        assertEquals(1, IntroGuildPolicy.maxDurationSeconds("1"))
+    }
+
+    @Test
+    fun `a stored length outside the allowed range is clamped to it`() {
+        assertEquals(IntroClip.MAX_DURATION_SECONDS, IntroGuildPolicy.maxDurationSeconds("600"))
+        assertEquals(IntroClip.MIN_DURATION_SECONDS, IntroGuildPolicy.maxDurationSeconds("0"))
+        assertEquals(IntroClip.MIN_DURATION_SECONDS, IntroGuildPolicy.maxDurationSeconds("-5"))
+    }
 }

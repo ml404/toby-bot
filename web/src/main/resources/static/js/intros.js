@@ -2,8 +2,9 @@
    Intro page interactions
    ============================================================ */
 
-// Max clip length mirrors IntroWebService.MAX_INTRO_DURATION_SECONDS.
-const DEFAULT_MAX_CLIP_SECONDS = 15;
+// The max clip length is per server. The page renders it into
+// data-max-duration-seconds from IntroWebService.maxIntroDurationSeconds,
+// so this file never carries a number of its own that could drift.
 
 // --- Back-compat helpers (kept for existing jest tests) ---
 function toggleInput(type) {
@@ -55,8 +56,9 @@ function describeClip(startMs, endMs) {
 }
 
 // Mirrors IntroWebService.validateClip. Returns an error string, or '' if valid.
+// maxClipMs is the server's limit in milliseconds.
 function validateClipMs(startMs, endMs, sourceDurationMs, maxClipMs) {
-    const cap = maxClipMs || DEFAULT_MAX_CLIP_SECONDS * 1000;
+    const cap = maxClipMs;
     if (startMs == null && endMs == null) {
         if (sourceDurationMs != null && sourceDurationMs > cap) {
             return 'Video is too long (' + Math.floor(sourceDurationMs / 1000) + 's). Max is '
@@ -414,7 +416,7 @@ function initIntroPage() {
         guildId: document.body.dataset.guildId,
         targetDiscordId: document.body.dataset.targetDiscordId || '',
         maxFileBytes: parseInt(document.body.dataset.maxFileKb || '550', 10) * 1024,
-        maxDurationSeconds: parseInt(document.body.dataset.maxDurationSeconds || '15', 10),
+        maxDurationSeconds: parseInt(document.body.dataset.maxDurationSeconds, 10),
     };
     const maxClipMs = cfg.maxDurationSeconds * 1000;
 
@@ -735,7 +737,9 @@ function initIntroPage() {
     function fetchPreview(url) {
         if (!url) { renderPreview(null); setUrlError(''); updateSubmitState(); return; }
         try { new URL(url); } catch (_) { setUrlError('Enter a valid URL.'); renderPreview(null); updateSubmitState(); return; }
-        fetch('/intro/preview?url=' + encodeURIComponent(url), { headers: { 'Accept': 'application/json' } })
+        const previewUrl = '/intro/preview?url=' + encodeURIComponent(url)
+            + '&guildId=' + encodeURIComponent(cfg.guildId);
+        fetch(previewUrl, { headers: { 'Accept': 'application/json' } })
             .then(r => r.json())
             .then(data => {
                 if (data && data.videoId) {

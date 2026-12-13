@@ -16,6 +16,7 @@ import database.dto.guild.ConfigDto
 import database.dto.music.MusicDto
 import database.dto.music.MusicDto.Companion.computeHash
 import database.service.guild.ConfigService
+import database.service.guild.introMaxDurationSeconds
 import database.service.music.MusicFileService
 import database.service.user.UserNotificationPrefService
 import kotlinx.coroutines.CoroutineDispatcher
@@ -542,19 +543,21 @@ class IntroHelper(
     fun promptUserForMusicInfo(user: User, guild: Guild) =
         notificationService.promptUserForMusicInfo(user, guild)
 
-    fun validateIntroLength(url: String, onResult: (Boolean) -> Unit) =
-        validationService.validateIntroLength(url, onResult)
+    /** The longest an intro may play for in [guildId], as the server has configured it. */
+    fun maxIntroDurationSeconds(guildId: Long): Int = configService.introMaxDurationSeconds(guildId)
 
     /**
-     * Clip-aware length check. Replaces the plain [validateIntroLength] on the
-     * `/setintro` path so a source longer than the cap is accepted when the
-     * user supplies a start/end inside it — matching the web form.
+     * Clip-aware length check against [guildId]'s limit, so a source longer
+     * than the limit is accepted when the user supplies a start/end inside
+     * it — matching the web form.
      */
-    fun validateClipAgainstSource(url: String?, startMs: Int?, endMs: Int?, onResult: (String?) -> Unit) =
-        validationService.validateClipAgainstSource(url, startMs, endMs, onResult)
-
-    suspend fun checkForOverlyLongIntroDuration(url: String): Boolean =
-        validationService.checkForOverlyLongIntroDuration(url)
+    fun validateClipAgainstSource(
+        url: String?,
+        startMs: Int?,
+        endMs: Int?,
+        guildId: Long,
+        onResult: (String?) -> Unit,
+    ) = validationService.validateClipAgainstSource(url, startMs, endMs, maxIntroDurationSeconds(guildId), onResult)
 
     fun parseVolume(content: String): Int? = validationService.parseVolume(content)
 
@@ -576,7 +579,6 @@ class IntroHelper(
         // tests) still see the same constants here.
         const val MAX_FILE_SIZE = IntroValidationService.MAX_FILE_SIZE
         const val MAX_FILE_SIZE_KB = IntroValidationService.MAX_FILE_SIZE_KB
-        val INTRO_LIMIT = IntroValidationService.INTRO_LIMIT
     }
 }
 

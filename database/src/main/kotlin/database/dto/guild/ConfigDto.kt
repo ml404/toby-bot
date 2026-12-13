@@ -51,6 +51,12 @@ class ConfigDto(
         // turning this off changes at most a factor of two either way.
         INTRO_NORMALISE_VOLUME("INTRO_NORMALISE_VOLUME"),
 
+        // Longest an intro may play for, in whole seconds. Bounded by
+        // common.intro.IntroClip.DURATION_SECONDS_RANGE; unset or invalid
+        // means IntroClip.DEFAULT_DURATION_SECONDS. Checked when an intro
+        // is set or edited, so lowering it doesn't retro-trim saved intros.
+        INTRO_MAX_DURATION_SECONDS("INTRO_MAX_DURATION_SECONDS"),
+
         VOLUME("DEFAULT_VOLUME"),
         MOVE("DEFAULT_MOVE_CHANNEL"),
         DELETE_DELAY("DELETE_MESSAGE_DELAY"),

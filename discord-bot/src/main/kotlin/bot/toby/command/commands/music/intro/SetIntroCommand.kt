@@ -26,8 +26,9 @@ import org.springframework.stereotype.Component
  * `/setintro link|attachment|current|copy` — add or replace an intro.
  *
  * `link` and `attachment` take optional `start`/`end` clip bounds. Without them
- * a source longer than [IntroClip.MAX_DURATION_SECONDS] is still rejected, as
- * before; with them a long track is fair game as long as the *clip* fits.
+ * a source longer than the server's intro limit
+ * ([bot.toby.helpers.IntroHelper.maxIntroDurationSeconds]) is still rejected;
+ * with them a long track is fair game as long as the *clip* fits.
  * That's how the web form has always behaved, and how the player has always
  * read `MusicDto.startMs`/`endMs` back at join time — the slash command was
  * the only place that couldn't express it.
@@ -150,7 +151,8 @@ class SetIntroCommand @Autowired constructor(
         val url = track.info.uri?.takeIf { URLHelper.isValidURL(it) }
             ?: return refuse(event, "`$title` has no link to save, so it can't be re-played as an intro.")
 
-        val window = IntroCapture.windowFor(track.position, track.duration)
+        val captureMs = IntroClip.maxClipDurationMs(introHelper.maxIntroDurationSeconds(guild.idLong)).toLong()
+        val window = IntroCapture.windowFor(track.position, track.duration, captureMs)
             ?: return refuse(event, "`$title` hasn't played long enough yet to take a clip from.")
 
         return Source(
@@ -187,10 +189,9 @@ class SetIntroCommand @Autowired constructor(
         introVolume: Int,
         source: Source,
     ) {
-        // One duration lookup, then the shared clip rules decide. Replaces the
-        // old boolean "is this over 15 seconds" gate, which had no way to
-        // account for a user-supplied clip and so rejected every long source.
-        validateClip(source) { error ->
+        // One duration lookup, then the shared clip rules decide against the
+        // server's limit, so a long source is accepted once it is clipped.
+        validateClip(source, requestingUserDto.guildId) { error ->
             if (error != null) {
                 logger.info { "Intro was rejected: $error" }
                 event.hook.sendMessage(error)
@@ -207,13 +208,14 @@ class SetIntroCommand @Autowired constructor(
      * duration is already known — which also covers the sources the
      * YouTube-only lookup would have shrugged at and passed.
      */
-    private fun validateClip(source: Source, onResult: (String?) -> Unit) {
+    private fun validateClip(source: Source, guildId: Long, onResult: (String?) -> Unit) {
         source.sourceDurationMs?.let {
-            onResult(IntroClip.validate(source.clip.startMs, source.clip.endMs, it))
+            val maxDurationSeconds = introHelper.maxIntroDurationSeconds(guildId)
+            onResult(IntroClip.validate(source.clip.startMs, source.clip.endMs, it, maxDurationSeconds))
             return
         }
         introHelper.validateClipAgainstSource(
-            source.link.takeIf { it.isNotEmpty() }, source.clip.startMs, source.clip.endMs, onResult
+            source.link.takeIf { it.isNotEmpty() }, source.clip.startMs, source.clip.endMs, guildId, onResult
         )
     }
 
@@ -386,25 +388,19 @@ class SetIntroCommand @Autowired constructor(
                 .addOption(OptionType.STRING, LINK, "Link to set as your discord intro", true)
                 .addOptions(volumeOption())
                 .addOption(OptionType.STRING, START, "Clip start, e.g. 0:12 — lets you use a longer video")
-                .addOption(
-                    OptionType.STRING, END,
-                    "Clip end, e.g. 0:24 (max ${IntroClip.MAX_DURATION_SECONDS}s of clip)"
-                )
+                .addOption(OptionType.STRING, END, CLIP_END_DESCRIPTION)
                 .addOption(OptionType.MENTIONABLE, USERS, "User whose intro to change"),
             SubcommandData(ATTACHMENT, "Set intro via file upload")
                 .addOption(OptionType.ATTACHMENT, ATTACHMENT, "Attachment (file) to set as your discord intro", true)
                 .addOptions(volumeOption())
                 .addOption(OptionType.STRING, START, "Clip start, e.g. 0:12")
-                .addOption(
-                    OptionType.STRING, END,
-                    "Clip end, e.g. 0:24 (max ${IntroClip.MAX_DURATION_SECONDS}s of clip)"
-                )
+                .addOption(OptionType.STRING, END, CLIP_END_DESCRIPTION)
                 .addOption(OptionType.MENTIONABLE, USERS, "User whose intro to change"),
             SubcommandData(CURRENT, "Set the track playing right now as your intro")
                 .addOptions(volumeOption())
                 .addOption(
                     OptionType.STRING, START,
-                    "Clip start — defaults to ${IntroClip.MAX_DURATION_SECONDS}s before where the track is now"
+                    "Clip start — defaults to the server's max intro length before where the track is now"
                 )
                 .addOption(OptionType.STRING, END, "Clip end — defaults to where the track is now")
                 .addOption(OptionType.MENTIONABLE, USERS, "User whose intro to change"),
@@ -430,6 +426,11 @@ class SetIntroCommand @Autowired constructor(
         private const val ATTACHMENT = "attachment"
         private const val START = "start"
         private const val END = "end"
+
+        // Slash command descriptions are registered once for every server, so
+        // they can't quote a server's own limit; they name the ceiling instead.
+        private const val CLIP_END_DESCRIPTION =
+            "Clip end, e.g. 0:24 (up to the server's intro limit, at most ${IntroClip.MAX_DURATION_SECONDS}s)"
 
         internal const val CURRENT = "current"
         internal const val COPY = "copy"

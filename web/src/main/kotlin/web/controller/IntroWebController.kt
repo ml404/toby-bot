@@ -95,7 +95,7 @@ class IntroWebController(
         model.addAttribute("atLimit", intros.size >= IntroWebService.MAX_INTRO_COUNT)
         model.addAttribute("maxIntros", IntroWebService.MAX_INTRO_COUNT)
         model.addAttribute("maxFileKb", IntroWebService.MAX_FILE_SIZE / 1024)
-        model.addAttribute("maxDurationSeconds", IntroWebService.MAX_INTRO_DURATION_SECONDS)
+        model.addAttribute("maxDurationSeconds", introWebService.maxIntroDurationSeconds(guildId))
         model.addAttribute("isSuperUser", isSuperUser)
         model.addAttribute("members", members)
         model.addAttribute("targetDiscordId", if (isSuperUser) targetDiscordId else null)
@@ -318,22 +318,27 @@ class IntroWebController(
 
     @GetMapping("/preview")
     @ResponseBody
-    fun preview(@RequestParam url: String): ResponseEntity<PreviewResponse> {
+    fun preview(@RequestParam url: String, @RequestParam guildId: Long): ResponseEntity<PreviewResponse> {
         if (url.isBlank()) return ResponseEntity.badRequest()
             .body(PreviewResponse(false, null, null, null, null, "URL is required."))
         val preview = introWebService.fetchYouTubePreview(url.trim())
             ?: return ResponseEntity.ok(
                 PreviewResponse(true, null, null, null, null, "Not a YouTube URL — title/duration unavailable.")
             )
-        val tooLong = preview.durationSeconds != null && preview.durationSeconds > IntroWebService.MAX_INTRO_DURATION_SECONDS
+        // An unclipped source has to fit the server's limit; the same rule
+        // the submit applies, so the preview can't promise what the save refuses.
+        val tooLongError = introWebService.validateClip(
+            guildId, startMs = null, endMs = null,
+            sourceDurationMs = preview.durationSeconds?.let { it * 1000 },
+        )
         return ResponseEntity.ok(
             PreviewResponse(
-                ok = !tooLong,
+                ok = tooLongError == null,
                 videoId = preview.videoId,
                 title = preview.title,
                 thumbnailUrl = preview.thumbnailUrl,
                 durationSeconds = preview.durationSeconds,
-                error = if (tooLong) "Video is too long (${preview.durationSeconds}s). Max allowed is ${IntroWebService.MAX_INTRO_DURATION_SECONDS}s." else null
+                error = tooLongError
             )
         )
     }

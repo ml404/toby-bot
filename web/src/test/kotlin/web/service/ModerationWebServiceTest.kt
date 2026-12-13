@@ -270,6 +270,27 @@ class ModerationWebServiceTest {
     }
 
     @Test
+    fun `updateConfig accepts an intro length up to the hard ceiling`() {
+        mockMember(ownerId, isOwner = true)
+        val key = ConfigDto.Configurations.INTRO_MAX_DURATION_SECONDS
+
+        assertNull(service.updateConfig(ownerId, guildId, key, " 30 "))
+
+        verify { configService.upsertConfig(key.configValue, "30", guildId.toString()) }
+    }
+
+    @Test
+    fun `updateConfig rejects an intro length outside the allowed range`() {
+        mockMember(ownerId, isOwner = true)
+        val key = ConfigDto.Configurations.INTRO_MAX_DURATION_SECONDS
+
+        listOf("0", "31", "fifteen").forEach { raw ->
+            assertNotNull(service.updateConfig(ownerId, guildId, key, raw), "should reject '$raw'")
+        }
+        verify(exactly = 0) { configService.upsertConfig(key.configValue, any(), any()) }
+    }
+
+    @Test
     fun `updateConfig stores excluded intro channels as a normalised csv`() {
         mockMember(ownerId, isOwner = true)
         every { guild.getVoiceChannelById(100L) } returns mockk(relaxed = true)

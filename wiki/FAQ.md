@@ -16,9 +16,14 @@ TobyBot picks one. Switch every intro off and nothing plays at all.
 **Q**: How do I see what I've already got set?  
 **A**: `/listintros` shows every slot with its volume, clip range and source, plus a link through to the web dashboard.
 
-**Q**: The video I want is longer than 15 seconds — can I still use it?  
+**Q**: The video I want is longer than the intro limit — can I still use it?  
 **A**: Yes. Pass `start` and `end` to `/setintro` (e.g. `start:1:04 end:1:16`) and the bot plays just that stretch.
-Both accept `mm:ss` or a raw number of seconds. The clip itself still has to fit inside the 15-second limit.
+Both accept `mm:ss` or a raw number of seconds. The clip itself still has to fit inside the server's intro limit.
+
+**Q**: How long can an intro be?  
+**A**: 15 seconds unless the server owner changes it. Owners can set anything from 1 to 30 seconds with
+`/setconfig intro` or on the web dashboard's settings page. Lowering the limit doesn't trim intros that are already saved;
+it applies the next time someone sets or edits one.
 
 **Q**: I'm an admin — can I fix someone else's intro?  
 **A**: Yes. `/setintro`, `/listintros`, `/editintro` and `/deleteintro` all take a user option for super-users.

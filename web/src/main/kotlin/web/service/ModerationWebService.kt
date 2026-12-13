@@ -818,6 +818,13 @@ class ModerationWebService(
                 if (v != "true" && v != "false") return "Value must be true or false."
                 v
             }
+            ConfigDto.Configurations.INTRO_MAX_DURATION_SECONDS -> {
+                val range = common.intro.IntroClip.DURATION_SECONDS_RANGE
+                val n = rawValue.trim().toIntOrNull()
+                    ?: return "Value must be a whole number of seconds."
+                if (n !in range) return "Intro length must be between ${range.first} and ${range.last} seconds."
+                n.toString()
+            }
             ConfigDto.Configurations.INTRO_EXCLUDED_CHANNELS -> {
                 // Stored as CSV. Blank clears the exemption list.
                 val ids = common.intro.IntroGuildPolicy.excludedChannelIds(rawValue)

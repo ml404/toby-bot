@@ -1,6 +1,7 @@
 package bot.toby.intro
 
 import bot.toby.helpers.HttpHelper
+import common.intro.IntroClip
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,6 +21,7 @@ import kotlin.time.Duration.Companion.seconds
 class IntroValidationServiceTest {
 
     private val httpHelper: HttpHelper = mockk()
+    private val limit = IntroClip.DEFAULT_DURATION_SECONDS
 
     private fun service(dispatcher: kotlinx.coroutines.CoroutineDispatcher) =
         IntroValidationService(httpHelper, dispatcher)
@@ -110,55 +112,6 @@ class IntroValidationServiceTest {
         assertFalse(svc.isValidUrl("not a url"))
     }
 
-    // --- checkForOverlyLongIntroDuration -----------------------------------
-
-    @Test
-    fun `a source over the cap is over limit`() = runTest {
-        val svc = service(StandardTestDispatcher(testScheduler))
-        coEvery { httpHelper.getYouTubeVideoDuration(any()) } returns 21.seconds
-        assertTrue(svc.checkForOverlyLongIntroDuration("https://example.com/a"))
-    }
-
-    @Test
-    fun `a source within the cap is not over limit`() = runTest {
-        val svc = service(StandardTestDispatcher(testScheduler))
-        coEvery { httpHelper.getYouTubeVideoDuration(any()) } returns 10.seconds
-        assertFalse(svc.checkForOverlyLongIntroDuration("https://example.com/a"))
-    }
-
-    @Test
-    fun `an unknown duration is not treated as over limit`() = runTest {
-        val svc = service(StandardTestDispatcher(testScheduler))
-        coEvery { httpHelper.getYouTubeVideoDuration(any()) } returns null
-        assertFalse(svc.checkForOverlyLongIntroDuration("https://example.com/a"))
-    }
-
-    // --- validateIntroLength (legacy boolean gate) -------------------------
-
-    @Test
-    fun `validateIntroLength reports over-limit for a long source`() = runTest {
-        val svc = service(StandardTestDispatcher(testScheduler))
-        coEvery { httpHelper.getYouTubeVideoDuration(any()) } returns 60.seconds
-
-        var result: Boolean? = null
-        svc.validateIntroLength("https://example.com/a") { result = it }
-        advanceUntilIdle()
-
-        assertEquals(true, result)
-    }
-
-    @Test
-    fun `validateIntroLength fails closed when the lookup throws`() = runTest {
-        val svc = service(StandardTestDispatcher(testScheduler))
-        coEvery { httpHelper.getYouTubeVideoDuration(any()) } throws IllegalStateException("boom")
-
-        var result: Boolean? = null
-        svc.validateIntroLength("https://example.com/a") { result = it }
-        advanceUntilIdle()
-
-        assertEquals(true, result)
-    }
-
     // --- sourceDurationMs ---------------------------------------------------
 
     @Test
@@ -184,7 +137,7 @@ class IntroValidationServiceTest {
 
         var error: String? = null
         var called = false
-        svc.validateClipAgainstSource("https://example.com/a", null, null) { error = it; called = true }
+        svc.validateClipAgainstSource("https://example.com/a", null, null, limit) { error = it; called = true }
         advanceUntilIdle()
 
         assertTrue(called)
@@ -198,7 +151,7 @@ class IntroValidationServiceTest {
         coEvery { httpHelper.getYouTubeVideoDuration(any()) } returns 60.seconds
 
         var error: String? = "unset"
-        svc.validateClipAgainstSource("https://example.com/a", 10_000, 20_000) { error = it }
+        svc.validateClipAgainstSource("https://example.com/a", 10_000, 20_000, limit) { error = it }
         advanceUntilIdle()
 
         assertNull(error)
@@ -210,7 +163,7 @@ class IntroValidationServiceTest {
         coEvery { httpHelper.getYouTubeVideoDuration(any()) } returns 20.seconds
 
         var error: String? = null
-        svc.validateClipAgainstSource("https://example.com/a", 15_000, 25_000) { error = it }
+        svc.validateClipAgainstSource("https://example.com/a", 15_000, 25_000, limit) { error = it }
         advanceUntilIdle()
 
         assertEquals("End time exceeds the source duration.", error)
@@ -221,12 +174,12 @@ class IntroValidationServiceTest {
         val svc = service(StandardTestDispatcher(testScheduler))
 
         var error: String? = "unset"
-        svc.validateClipAgainstSource(null, 1_000, 5_000) { error = it }
+        svc.validateClipAgainstSource(null, 1_000, 5_000, limit) { error = it }
         advanceUntilIdle()
         assertNull(error)
 
         var tooLong: String? = null
-        svc.validateClipAgainstSource(null, 0, 60_000) { tooLong = it }
+        svc.validateClipAgainstSource(null, 0, 60_000, limit) { tooLong = it }
         advanceUntilIdle()
         assertNotNull(tooLong)
     }
@@ -237,9 +190,24 @@ class IntroValidationServiceTest {
         coEvery { httpHelper.getYouTubeVideoDuration(any()) } throws IllegalStateException("api down")
 
         var error: String? = "unset"
-        svc.validateClipAgainstSource("https://example.com/a", null, null) { error = it }
+        svc.validateClipAgainstSource("https://example.com/a", null, null, limit) { error = it }
         advanceUntilIdle()
 
         assertNull(error)
+    }
+
+    @Test
+    fun `the limit passed in is the one applied`() = runTest {
+        val svc = service(StandardTestDispatcher(testScheduler))
+        coEvery { httpHelper.getYouTubeVideoDuration(any()) } returns 30.seconds
+
+        var atDefault: String? = null
+        svc.validateClipAgainstSource("https://example.com/a", null, null, IntroClip.DEFAULT_DURATION_SECONDS) { atDefault = it }
+        var atCeiling: String? = "unset"
+        svc.validateClipAgainstSource("https://example.com/a", null, null, IntroClip.MAX_DURATION_SECONDS) { atCeiling = it }
+        advanceUntilIdle()
+
+        assertNotNull(atDefault)
+        assertNull(atCeiling)
     }
 }
