@@ -1,6 +1,13 @@
 [
   {
     "date": "December 2026",
+    "title": "Make intro length a per-server setting, up to 30 seconds",
+    "summary": "_Requested by Matt · project thread_",
+    "emoji": "🛡️",
+    "prNumber": 788
+  },
+  {
+    "date": "December 2026",
     "title": "Price coin trades on an exponential curve instead of the midpoint",
     "summary": "_Requested by Matt · project thread_",
     "emoji": "♠️",
