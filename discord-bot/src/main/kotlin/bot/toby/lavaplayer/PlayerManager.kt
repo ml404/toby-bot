@@ -35,6 +35,7 @@ import dev.lavalink.youtube.clients.Music
 import dev.lavalink.youtube.clients.Tv
 import dev.lavalink.youtube.clients.TvHtml5Simply
 import dev.lavalink.youtube.clients.Web
+import dev.lavalink.youtube.oauth.OauthClient
 import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent
 import java.util.concurrent.ConcurrentHashMap
@@ -83,10 +84,12 @@ class PlayerManager(
         val youtubeSourceOptions = YoutubeSourceOptions().setRemoteCipher(CIPHER_API_URL, "", "")
         val youtubeAudioSourceManager = YoutubeAudioSourceManager(youtubeSourceOptions, Tv(), TvHtml5Simply(), Web(), Music(), Android())
         val refreshToken = System.getenv(GOOGLE_REFRESH_TOKEN)?.takeIf { it.isNotBlank() }
-        youtubeAudioSourceManager.useOauth2(refreshToken, refreshToken != null)
         if (refreshToken != null) {
+            youtubeAudioSourceManager.useOauth2(OauthClient.TV, refreshToken)
             logger.info { "YouTube OAuth2 enabled via $GOOGLE_REFRESH_TOKEN." }
         } else {
+            // Starts the device-code flow, which logs a link for minting a token.
+            youtubeAudioSourceManager.oauth2Handler.initialize(OauthClient.TV)
             logger.warn {
                 "$GOOGLE_REFRESH_TOKEN not set — YouTube requests will be anonymous and more likely to be IP-blocked. " +
                         "See README for how to obtain a refresh token."
