@@ -1,6 +1,13 @@
 [
   {
     "date": "December 2026",
+    "title": "Move YouTube OAuth setup to youtube-source's new API",
+    "summary": "_Requested by Matt · project thread_",
+    "emoji": "🎵",
+    "prNumber": 791
+  },
+  {
+    "date": "December 2026",
     "title": "Make intro length a per-server setting, up to 30 seconds",
     "summary": "_Requested by Matt · project thread_",
     "emoji": "🛡️",
